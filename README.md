@@ -33,6 +33,9 @@ A website for Bellevue High School's student newspaper, the Barque.
 | `js/filter.js` | Inappropriate language filter (catches disguised spellings, whole words only) |
 | `filter/bad-words.txt` | The bad-word list: edit it to add or remove words |
 | `js/limits.js` | Daily limits for students, club leaders and teachers |
+| `js/sea.js` | Barnaqule: the online sailing game (lobby, high scores, the sea) |
+| `game/ships/ship1.svg` … `ship7.svg` | The 7 ship levels, seen from above |
+| `database.rules.json` | Security rules for the Realtime Database (the game) |
 | `js/profile-types.js` | Set Profile Types page (editors only) |
 | `js/theme.js` | Season themes (Settings → Spring, Summer, Fall, Winter); colors are in `css/style.css` |
 | `js/toast.js` | Small message at the bottom of the screen, with Undo |

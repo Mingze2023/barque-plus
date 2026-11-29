@@ -1584,3 +1584,97 @@ textarea.bad-language, input.bad-language {
 /* Links inside event details and club pages */
 .modal-body a, .club-page-body a { color: var(--accent-teal); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .modal-body a:hover, .club-page-body a:hover { color: var(--accent-red); }
+
+/* ============================================================
+   Barnaqule (Step 13): the sea game
+   ============================================================ */
+.sea-banner {
+  position: relative; overflow: hidden; padding: 24px 28px; margin-bottom: 20px; border-radius: 16px;
+  background: linear-gradient(135deg, #17597f, #1f7aa6 60%, #2a95b8); color: #fff;
+}
+.sea-banner-waves {
+  position: absolute; inset: auto 0 0 0; height: 34px; opacity: 0.35;
+  background: radial-gradient(circle at 18px -6px, transparent 16px, #fff 17px, transparent 19px) 0 0 / 36px 34px repeat-x;
+}
+.sea-title { margin: 0; font-family: var(--font-display); font-size: 2.1rem; }
+.sea-banner p { margin: 4px 0 0; opacity: 0.9; }
+.sea-lobby { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
+.sea-scores, .sea-enter {
+  background: var(--white); border-radius: 14px; padding: 18px 20px; box-shadow: 0 2px 10px rgba(var(--shadow-rgb), 0.08);
+}
+.sea-scores h3 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.35rem; }
+.sea-my-best { margin: 0 0 12px; color: var(--brown-600); }
+.sea-my-best strong { color: var(--brown-900); font-size: 1.1rem; }
+.sea-board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sea-board li { display: grid; grid-template-columns: 30px 1fr auto; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; background: rgba(var(--shadow-rgb), 0.04); }
+.sea-board li.me { background: rgba(var(--gold-rgb), 0.22); font-weight: 700; }
+.sea-board li:nth-child(1) .sea-rank { background: #f2b705; color: #3a2a00; }
+.sea-board li:nth-child(2) .sea-rank { background: #c9ced6; color: #2c3138; }
+.sea-board li:nth-child(3) .sea-rank { background: #d79b62; color: #3b2108; }
+.sea-rank { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; font-weight: 800; background: rgba(var(--shadow-rgb), 0.1); }
+.sea-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sea-score { font-weight: 800; color: #1f6f99; }
+.sea-board-empty { display: block !important; color: var(--brown-600); font-style: italic; background: none !important; }
+.sea-enter { text-align: center; }
+.sea-enter-ship { width: 110px; height: auto; display: block; margin: -6px auto 6px; filter: drop-shadow(0 6px 8px rgba(0, 40, 70, 0.25)); }
+.sea-enter-btn {
+  font: inherit; font-family: var(--font-display); font-size: 1.35rem; font-weight: 700; cursor: pointer;
+  padding: 12px 34px; border: none; border-radius: 999px; color: #fff;
+  background: linear-gradient(135deg, #1f7aa6, #17597f); box-shadow: 0 6px 18px rgba(23, 89, 127, 0.4);
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.sea-enter-btn:hover { transform: translateY(-2px); box-shadow: 0 9px 22px rgba(23, 89, 127, 0.5); }
+.sea-online { margin: 10px 0 4px; font-weight: 600; color: #1f6f99; min-height: 1.2em; }
+.sea-help { margin-top: 10px; font-size: 0.85rem; color: var(--brown-600); }
+.sea-help p { margin: 3px 0; }
+.sea-help strong { display: inline-block; min-width: 18px; padding: 0 4px; border-radius: 4px; background: rgba(var(--shadow-rgb), 0.08); color: var(--brown-900); }
+.sea-levels { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 20px 0 34px; padding: 14px; border-radius: 14px; background: #1f6f99; }
+.sea-levels figure { margin: 0; text-align: center; }
+.sea-levels img { width: 100%; height: auto; }
+.sea-levels figcaption { color: #fff; font-size: 0.75rem; font-weight: 700; }
+
+/* In the sea: the game fills the middle of the page */
+body.sea-mode .masthead, body.sea-mode .top-strip, body.sea-mode .editor-banner { display: none !important; }
+body.sea-mode .main { padding: 0; overflow: hidden; }
+.sea-game { position: relative; height: 100vh; overflow: hidden; background: #17597f; user-select: none; }
+.sea-game canvas#seaCanvas { display: block; cursor: crosshair; touch-action: none; }
+.sea-leave {
+  position: absolute; top: 14px; left: 14px; padding: 8px 14px; border: none; border-radius: 10px; cursor: pointer;
+  background: rgba(10, 30, 45, 0.6); color: #fff; font: inherit; font-weight: 700; backdrop-filter: blur(4px);
+}
+.sea-leave:hover { background: rgba(10, 30, 45, 0.8); }
+.sea-hud {
+  position: absolute; top: 14px; right: 14px; min-width: 190px; padding: 12px 14px; border-radius: 12px;
+  background: rgba(10, 30, 45, 0.62); color: #fff; backdrop-filter: blur(4px);
+}
+.sea-hud-row { display: flex; align-items: center; gap: 8px; }
+.sea-hud-row + .sea-hud-row { margin-top: 6px; }
+.sea-hud-label { flex: 1; font-size: 0.8rem; font-weight: 600; opacity: 0.85; text-transform: uppercase; letter-spacing: 0.05em; }
+.sea-hud-row strong { font-size: 1.5rem; line-height: 1; color: #ffe08a; }
+.sea-hud-max { font-size: 0.8rem; opacity: 0.7; }
+.barnaqule-icon {
+  width: 18px; height: 18px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 55%, #3a3530 0 22%, transparent 24%), radial-gradient(circle at 35% 35%, #f3efe6, #a49d90 70%);
+  box-shadow: 0 0 0 1.5px #6c665c;
+}
+.sea-hud-bar { margin-top: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.sea-hud-bar span { display: block; height: 100%; width: 0; background: #ffd23f; transition: width 0.3s; }
+.sea-status {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); padding: 5px 14px; border-radius: 999px;
+  background: rgba(10, 30, 45, 0.5); color: #fff; font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+}
+.sea-status.solo { background: rgba(176, 50, 30, 0.7); }
+.sea-minimap { position: absolute; right: 14px; bottom: 14px; border-radius: 10px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); opacity: 0.9; }
+.sea-levelup {
+  position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%) scale(0.6); opacity: 0; pointer-events: none;
+  font-family: var(--font-display); font-size: 3rem; font-weight: 700; color: #ffe08a;
+  text-shadow: 0 3px 0 #7a4b10, 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+.sea-levelup.show { animation: sea-levelup 1.8s ease-out; }
+@keyframes sea-levelup {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  30% { transform: translate(-50%, -50%) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
+}

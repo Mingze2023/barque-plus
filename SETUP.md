@@ -136,6 +136,18 @@ Button names on GitHub and Firebase sometimes change slightly; look for the clos
 47. **Club Leaders** get an **Edit Mode** switch. With it on, on their own club's page they can click the text to edit it or click the picture to upload a new one. The rules stop them from changing any other club.
 48. **Everyone can delete their own** comments, questions, replies and lost items (trash bin → "Delete? Yes"), without Editor Mode.
 
+## Part O: Barnaqule, the sailing game (Step 13)
+
+The game keeps ship positions in Firebase's **Realtime Database** (a second, free database made for fast-changing data; Firestore would use up its free daily writes in minutes). Set it up once:
+
+49. Firebase console → **Build** → **Realtime Database** → **Create Database**.
+50. Location: **United States (us-central1)** → Next → **Start in locked mode** → **Enable**.
+51. Open its **Rules** tab, delete everything there, paste the whole of `database.rules.json`, and click **Publish**.
+52. That's it. The game finds the database by itself. (Only if you picked a location other than us-central1: copy the address shown at the top of the Data tab, e.g. `https://barque-plus-default-rtdb.europe-west1.firebasedatabase.app`, and add it to `js/firebase-config.js` as `databaseURL: "…",`.)
+
+Without the Realtime Database (or if school Wi-Fi blocks it) the game still works, but you sail alone and high scores are only kept on that computer.
+The Realtime Database's free plan allows 100 people connected at once.
+
 **Email verification switch:** email verification is currently turned **on** (`REQUIRE_EMAIL_VERIFICATION` in `js/account.js` and `verificationRequired()` in `firestore.rules`). To turn it off (for example, if school email stops receiving the emails), set both to `false` and publish the rules.
 
 ## If something doesn't work

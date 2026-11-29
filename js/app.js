@@ -10,6 +10,7 @@ import { artSection } from './art.js';
 import { clubsSection } from './clubs.js';
 import { miscSection } from './misc.js';
 import { qaSection } from './qa.js';
+import { seaSection } from './sea.js';
 import { startLostItems } from './lost.js';
 import { startPoll } from './poll.js';
 import { profileTypesSection } from './profile-types.js';
@@ -31,6 +32,7 @@ const SECTIONS = [
   clubsSection,
   miscSection,
   qaSection,
+  seaSection,            // the Barnaqule game
   profileTypesSection,   // editors only
 ];
 
