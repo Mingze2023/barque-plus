@@ -488,8 +488,11 @@ function mountGame(el, ctx, leave) {
           owner, kind, ...BALL[kind], dir,
           x0: v.x + Math.cos(v.a) * along + Math.cos(v.a + side * Math.PI / 2) * half,
           y0: v.y + Math.sin(v.a) * along + Math.sin(v.a + side * Math.PI / 2) * half,
-          t0: v.t, done: false,
+          t0: v.t, done: false, progress: 0,
         });
+        // (start where it's fired, so it can be drawn before its first move)
+        list[list.length - 1].x = list[list.length - 1].x0;
+        list[list.length - 1].y = list[list.length - 1].y0;
       });
     }
     return list;
@@ -1240,9 +1243,14 @@ function mountGame(el, ctx, leave) {
     if (!running) return;
     const dt = Math.min(0.05, (time - last) / 1000);
     last = time;
-    step(dt);
-    draw(time);
+    // Always ask for the next frame first, so one bad frame can never stop the game
     frame = requestAnimationFrame(loop);
+    try {
+      step(dt);
+      draw(time);
+    } catch (e) {
+      console.error('Barnaqule frame error:', e);
+    }
   }
   frame = requestAnimationFrame(loop);
 

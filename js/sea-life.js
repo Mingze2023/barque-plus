@@ -46,53 +46,81 @@ export function makeSeaLife({ islands, islandRadiusAt, inWater }) {
     return { x: gl.x, y: gl.y, dir: Math.atan2(gl.vy, gl.vx) };
   }
 
+  // A gull seen from above, pointing along +x: the wings come out just behind
+  // the head (well forward on the body), reach out and sweep back to black
+  // tips. Flapping shortens the span as the wings go up and down.
   function drawGull(g, x, y, dir, flap, size, shadow) {
     g.save();
     g.translate(x, y);
     g.rotate(dir);
     g.scale(size, size);
-    const beat = Math.sin(flap) * 0.55;
-    if (shadow) {
-      g.fillStyle = 'rgba(0, 25, 40, 0.18)';
-    } else {
-      g.fillStyle = '#ffffff';
-      g.strokeStyle = 'rgba(60, 70, 80, 0.85)';
-      g.lineWidth = 1.2;
-    }
-    // wings: two swept shapes, beating up and down (they get shorter seen from above)
+    const beat = Math.sin(flap);
+    const span = 21 * (0.62 + 0.38 * Math.abs(Math.cos(flap * 0.5 + 0.8)));   // shorter when raised or lowered
+    const sweep = 4 + beat * 2.5;                                            // tips swing back a little on the downstroke
+    const body = shadow ? 'rgba(0, 25, 40, 0.18)' : '#fbfcfd';
+    const wingTop = shadow ? 'rgba(0, 25, 40, 0.18)' : '#c3ccd4';
+    const edge = 'rgba(70, 80, 90, 0.75)';
+
     for (const side of [-1, 1]) {
-      const span = 17 * (1 - Math.abs(beat) * 0.35);
+      // the wing: root at x 1..5 (front of the body), tip out and back
       g.beginPath();
-      g.moveTo(2, 0);
-      g.quadraticCurveTo(-4, side * span * 0.55, -9, side * span);
-      g.quadraticCurveTo(-3, side * span * 0.45, -4, side * 1.5);
+      g.moveTo(5, side * 1.6);                                     // leading edge, at the shoulder
+      g.bezierCurveTo(5, side * span * 0.35, 2, side * span * 0.75, -sweep, side * span);   // out to the tip
+      g.bezierCurveTo(-sweep + 1, side * span * 0.8, -2, side * span * 0.45, -1, side * 1.8); // trailing edge back in
       g.closePath();
+      g.fillStyle = wingTop;
       g.fill();
-      if (!shadow) g.stroke();
       if (!shadow) {
-        // dark wing tips
-        g.fillStyle = '#3d4248';
+        g.strokeStyle = edge;
+        g.lineWidth = 0.8;
+        g.stroke();
+        // black wing tip
+        g.save();
+        g.clip();
+        g.fillStyle = '#2b2f33';
         g.beginPath();
-        g.arc(-8.5, side * span * 0.95, 1.8, 0, Math.PI * 2);
+        g.arc(-sweep, side * span, span * 0.28, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#ffffff';
+        g.restore();
       }
     }
-    // body and head
+    // tail
+    g.fillStyle = body;
     g.beginPath();
-    g.ellipse(0, 0, 7, 2.6, 0, 0, Math.PI * 2);
+    g.moveTo(-7, -2.2);
+    g.lineTo(-12.5, -3.2);
+    g.quadraticCurveTo(-13.5, 0, -12.5, 3.2);
+    g.lineTo(-7, 2.2);
+    g.closePath();
+    g.fill();
+    if (!shadow) { g.strokeStyle = edge; g.lineWidth = 0.7; g.stroke(); }
+    // body
+    g.beginPath();
+    g.ellipse(-1, 0, 8, 2.9, 0, 0, Math.PI * 2);
+    g.fill();
+    if (!shadow) g.stroke();
+    // head and beak
+    g.beginPath();
+    g.arc(7, 0, 2.5, 0, Math.PI * 2);
     g.fill();
     if (!shadow) {
       g.stroke();
       g.fillStyle = '#f2b705';
       g.beginPath();
-      g.moveTo(7, -0.8);
-      g.lineTo(10, 0);
-      g.lineTo(7, 0.8);
+      g.moveTo(9.2, -0.8);
+      g.lineTo(12.2, 0);
+      g.lineTo(9.2, 0.8);
+      g.closePath();
+      g.fill();
+      g.fillStyle = '#1b1b1b';
+      g.beginPath();
+      g.arc(7.6, -1.2, 0.45, 0, Math.PI * 2);
+      g.arc(7.6, 1.2, 0.45, 0, Math.PI * 2);
       g.fill();
     }
     g.restore();
   }
+
 
   // ---------- crabs ----------
   function beachPoint(isl, ang) {
