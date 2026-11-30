@@ -1678,3 +1678,41 @@ body.sea-mode .main { padding: 0; overflow: hidden; }
   80% { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -60%) scale(1); }
 }
+
+/* Barnaqule: the canvas never sets the page's size, so the view follows the
+   sidebars opening and closing */
+.sea-game canvas#seaCanvas { position: absolute; inset: 0; }
+.sea-game { width: 100%; }
+.sea-hud-hp { margin-top: 10px; }
+.sea-hp-text { font-weight: 800; color: #9ff0a5; font-variant-numeric: tabular-nums; }
+.sea-hud-bar.hp span { background: linear-gradient(90deg, #ef5a4a, #f2c94c 40%, #5fd36a 70%); background-size: 190px 100%; }
+.sea-hud-cannons { margin-top: 10px; font-size: 0.8rem; }
+.sea-hud-cannons kbd {
+  font: inherit; font-size: 0.65rem; padding: 0 4px; border-radius: 4px; margin-left: 3px;
+  background: rgba(255, 255, 255, 0.2); text-transform: none; letter-spacing: 0;
+}
+.sea-cannon-count { font-weight: 700; color: #ffe08a; font-size: 0.78rem; }
+.sea-cannon-locked { opacity: 0.65; font-style: italic; }
+.sea-hud-bar.cannons span { background: #8fb8d4; transition: none; }
+.sea-hud-bar.cannons span.ready { background: #ff9d4d; box-shadow: 0 0 8px #ff9d4d; }
+.sea-game.sea-hurt::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(230, 40, 20, 0.6); animation: sea-hurt 0.5s ease-out forwards;
+}
+@keyframes sea-hurt { from { opacity: 1; } to { opacity: 0; } }
+.sea-sunk {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  background: rgba(8, 28, 42, 0.55); backdrop-filter: blur(2px); animation: sea-fade-in 0.4s ease-out;
+}
+.sea-sunk[hidden] { display: none; }
+@keyframes sea-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.sea-sunk-card {
+  background: #fffaf0; border-radius: 18px; padding: 26px 34px; text-align: center; max-width: 380px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+}
+.sea-sunk-card h3 { margin: 0 0 6px; font-family: var(--font-display); font-size: 1.8rem; color: #17597f; }
+.sea-sunk-card p { margin: 0 0 18px; color: var(--brown-600); }
+.sea-sunk-buttons { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.sea-leave.sea-sunk-leave { position: static; }
+/* In the sea the page uses the whole middle, however wide it gets */
+body.sea-mode .page { max-width: none; margin: 0; padding: 0; }

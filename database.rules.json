@@ -5,7 +5,7 @@
         ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
         "$uid": {
           ".write": "auth != null && auth.uid == $uid && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
-          ".validate": "!newData.exists() || (newData.hasChildren(['name', 'x', 'y', 'a', 'lvl', 't']) && newData.child('name').val() + '@bsd405.org' == auth.token.email.toLowerCase() && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && newData.child('lvl').isNumber() && newData.child('lvl').val() >= 1 && newData.child('lvl').val() <= 7 && newData.child('t').val() <= now)"
+          ".validate": "!newData.exists() || (newData.hasChildren(['name', 'x', 'y', 'a', 'lvl', 't']) && newData.child('name').val() + '@bsd405.org' == auth.token.email.toLowerCase() && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && newData.child('lvl').isNumber() && newData.child('lvl').val() >= 1 && newData.child('lvl').val() <= 7 && newData.child('t').val() <= now && (!newData.child('hp').exists() || newData.child('hp').isNumber()))"
         }
       },
       "taken": {
@@ -20,6 +20,13 @@
         "$uid": {
           ".write": "auth != null && auth.uid == $uid && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
           ".validate": "newData.hasChildren(['name', 'best', 'lvl']) && newData.child('name').val() + '@bsd405.org' == auth.token.email.toLowerCase() && newData.child('best').isNumber() && newData.child('lvl').isNumber() && (!data.exists() || newData.child('best').val() >= data.child('best').val())"
+        }
+      },
+      "shots": {
+        ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+          ".validate": "newData.hasChildren(['n', 'x', 'y', 'a', 'lvl', 't']) && newData.child('n').isNumber() && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && newData.child('lvl').isNumber() && newData.child('lvl').val() >= 3 && newData.child('lvl').val() <= 7 && newData.child('t').val() <= now"
         }
       }
     }

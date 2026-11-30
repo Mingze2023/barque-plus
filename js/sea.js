@@ -14,6 +14,10 @@
 //   sea/players/{uid}   { name, x, y, a, lvl, t }   where each ship is now
 //   sea/taken/{slot}    { g, uid }                  who got each Barnaqule
 //   sea/best/{uid}      { name, best, lvl }         high scores
+//   sea/shots/{uid}     { n, x, y, a, lvl, t }      your latest cannon volley
+//
+// Cannons (level 3 and up): press Space. Each player's own computer works
+// out whether a cannonball hit their ship and takes the damage.
 // Its security rules are in database.rules.json.
 //
 // Everyone sees the same islands and the same Barnaqules: they come from the
@@ -21,6 +25,7 @@
 // ============================================================
 import { esc } from './util.js';
 import { firebaseConfig, FIREBASE_VERSION } from './firebase-config.js';
+import { makeSeaLife } from './sea-life.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -43,6 +48,30 @@ const HULL = [0, 300, 300, 300, 400, 460, 480, 440];
 const hullLength = (lvl) => HULL[lvl] * SHIP_SCALE[lvl];   // px
 const beam = (lvl) => 180 * SHIP_SCALE[lvl];                // px, roughly the hull's width
 const SEND_EVERY = 120;          // ms between position updates
+
+// ---------- Speed: bigger ships are faster but turn more slowly ----------
+const maxSpeedOf = (lvl) => 160 + (lvl - 1) * 24;       // px per second
+const turnRateOf = (lvl) => 2.5 - (lvl - 1) * 0.2;      // radians per second
+
+// ---------- Cannons and health ----------
+// Per side of the ship: how many low- and high-powered cannons, and the
+// seconds between volleys. High-powered balls do twice the damage and fly
+// twice as far.
+const CANNONS = {
+  3: { low: 1, high: 0, reload: 1.6 },
+  4: { low: 2, high: 0, reload: 1.4 },
+  5: { low: 2, high: 1, reload: 1.3 },
+  6: { low: 3, high: 1, reload: 1.1 },
+  7: { low: 3, high: 2, reload: 0.9 },
+};
+const BALL = {
+  low: { damage: 1, range: 280, speed: 470, radius: 4.5 },
+  high: { damage: 2, range: 560, speed: 560, radius: 7 },
+};
+// Health, counted in low-powered hits: level 1 sinks to 1 high-powered ball
+// (2), level 7 takes 10 of them (20).
+const MAX_HP = [0, 2, 5, 8, 11, 14, 17, 20];
+const SAFE_SECONDS = 3;          // no damage just after setting sail
 const STALE = 12000;             // a ship that hasn't updated in this long is gone
 
 // ---------- Seeded random numbers (the same for everyone) ----------
@@ -194,7 +223,8 @@ function mountLobby(el, ctx, enter) {
         <div class="sea-help">
           <p><strong>W</strong> / <strong>↑</strong> sail · <strong>A D</strong> / <strong>← →</strong> turn · <strong>S</strong> / <strong>↓</strong> slow down</p>
           <p>or hold the mouse button to sail toward the pointer.</p>
-          <p>Every ${PER_LEVEL} Barnaqules: a bigger ship (${MAX_LEVEL} levels).</p>
+          <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
+          <p>Every ${PER_LEVEL} Barnaqules: a bigger, faster ship (${MAX_LEVEL} levels) with more health and more cannons. Sink, and you start again at level 1.</p>
         </div>
       </section>
     </div>
@@ -242,6 +272,19 @@ function mountGame(el, ctx, leave) {
         <div class="sea-hud-row"><span class="sea-hud-icon barnaqule-icon"></span><span class="sea-hud-label">Barnaqules</span><strong id="hudCount">0</strong></div>
         <div class="sea-hud-row"><span class="sea-hud-label">Ship Level</span><strong id="hudLevel">1</strong><span class="sea-hud-max">/ ${MAX_LEVEL}</span></div>
         <div class="sea-hud-bar"><span id="hudBar"></span></div>
+        <div class="sea-hud-row sea-hud-hp"><span class="sea-hud-label">Health</span><span class="sea-hp-text" id="hudHp"></span></div>
+        <div class="sea-hud-bar hp"><span id="hudHpBar"></span></div>
+        <div class="sea-hud-cannons" id="hudCannons"></div>
+      </div>
+      <div class="sea-sunk" id="seaSunk" hidden>
+        <div class="sea-sunk-card">
+          <h3>Your ship sank!</h3>
+          <p id="sunkText"></p>
+          <div class="sea-sunk-buttons">
+            <button class="sea-enter-btn" id="sunkAgain">Sail Again</button>
+            <button class="sea-leave sea-sunk-leave" id="sunkLeave">Back to the Harbor</button>
+          </div>
+        </div>
       </div>
       <div class="sea-status" id="seaStatus">Connecting…</div>
       <canvas class="sea-minimap" id="seaMini" width="150" height="150"></canvas>
@@ -256,16 +299,22 @@ function mountGame(el, ctx, leave) {
   const box = el.querySelector('#seaGame');
 
   // ----- state -----
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, lvl: 1 };
-  {
-    // start somewhere open near the middle
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  function setSail() {
+    // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
-    for (let k = 0; k < 40; k++) {
-      const x = WORLD / 2 + (r() - 0.5) * 900;
-      const y = WORLD / 2 + (r() - 0.5) * 900;
-      if (!onIsland(x, y, 120)) { me.x = x; me.y = y; break; }
+    for (let k = 0; k < 60; k++) {
+      const x = EDGE + FOG + r() * (WORLD - 2 * (EDGE + FOG));
+      const y = EDGE + FOG + r() * (WORLD - 2 * (EDGE + FOG));
+      if (!onIsland(x, y, 160)) { me.x = x; me.y = y; break; }
     }
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
+  setSail();
+  const balls = [];            // cannonballs in the air (everyone's)
+  const effects = [];          // splashes, hits, smoke
+  const lastVolley = {};       // uid -> the last volley number we've seen
+  const life = makeSeaLife({ islands: ISLAND_LIST, islandRadiusAt, inWater: (x, y, pad) => !onIsland(x, y, pad) && x > EDGE + pad && y > EDGE + pad && x < WORLD - EDGE - pad && y < WORLD - EDGE - pad });
   const others = new Map();   // uid -> { name, x, y, a, lvl, tx, ty, ta, seen }
   let taken = {};              // slot -> { g, uid }
   const claiming = new Set();  // "slot:g" we're trying to collect
@@ -298,11 +347,18 @@ function mountGame(el, ctx, leave) {
   resize.observe(box);
 
   // ----- controls -----
-  const GAME_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+  const GAME_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '];
+  // nothing on the page keeps the keyboard (so Space fires, not "clicks" a button)
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const keyDown = (e) => {
     const k = e.key.toLowerCase();
+    if (k === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     if (e.target.closest && e.target.closest('input, textarea')) return;
-    if (GAME_KEYS.includes(k)) { keys.add(k); e.preventDefault(); }
+    if (GAME_KEYS.includes(k)) {
+      keys.add(k);
+      e.preventDefault();
+      if (k === ' ' && !e.repeat) fire();   // a quick tap still fires
+    }
   };
   const keyUp = (e) => keys.delete(e.key.toLowerCase());
   const blur = () => { keys.clear(); pointer = null; };
@@ -315,6 +371,13 @@ function mountGame(el, ctx, leave) {
   canvas.addEventListener('pointerup', () => { pointer = null; });
   canvas.addEventListener('pointercancel', () => { pointer = null; });
   el.querySelector('#seaLeave').addEventListener('click', leave);
+  el.querySelector('#sunkLeave').addEventListener('click', leave);
+  el.querySelector('#sunkAgain').addEventListener('click', () => {
+    setSail();
+    el.querySelector('#seaSunk').hidden = true;
+    updateHud();
+    sendPosition(true);
+  });
 
   // ----- connecting to the others -----
   connectSea(ctx).then(({ api, db }) => {
@@ -343,14 +406,27 @@ function mountGame(el, ctx, leave) {
         const o = others.get(uid);
         if (o) {
           if (o.tx !== p.x || o.ty !== p.y) o.movedAt = performance.now();
-          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, seen: performance.now() });
+          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, seen: performance.now() });
         }
-        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, seen: performance.now() });
+        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, seen: performance.now() });
       }
       for (const uid of [...others.keys()]) if (!all[uid]) others.delete(uid);
       showStatus();
     }, () => goSolo()));
     stops.push(api.onValue(api.ref(db, 'sea/taken'), (snap) => { taken = snap.val() || {}; }, () => {}));
+    // everyone's cannon volleys
+    let firstShots = true;
+    stops.push(api.onValue(api.ref(db, 'sea/shots'), (snap) => {
+      const all = snap.val() || {};
+      for (const [uid, v] of Object.entries(all)) {
+        if (uid === ctx.profile.uid || !v || typeof v.n !== 'number') continue;
+        const isNew = lastVolley[uid] === undefined ? !firstShots : v.n > lastVolley[uid];
+        lastVolley[uid] = v.n;
+        // only volleys from the last couple of seconds (not old ones when you arrive)
+        if (isNew && now() - (v.t || 0) < 2500) addVolley(uid, v);
+      }
+      firstShots = false;
+    }, () => {}));
     showStatus();
   }).catch(goSolo);
 
@@ -374,7 +450,7 @@ function mountGame(el, ctx, leave) {
   }
 
   function sendPosition(force) {
-    if (!net) return;
+    if (!net || me.dead) return;
     const t = performance.now();
     if (!force && t - lastSent < SEND_EVERY) return;
     lastSent = t;
@@ -384,8 +460,111 @@ function mountGame(el, ctx, leave) {
       y: Math.round(me.y),
       a: Math.round(me.a * 100) / 100,
       lvl: me.lvl,
+      hp: me.hp,
       t: net.api.serverTimestamp(),
     }).catch(() => {});
+  }
+
+  // ---------- Cannons ----------
+  // Where each cannonball of a volley starts and which way it flies. Everyone
+  // works this out the same way from { x, y, a, lvl, n }.
+  function volleyBalls(owner, v) {
+    const spec = CANNONS[v.lvl];
+    if (!spec) return [];
+    const length = hullLength(v.lvl);
+    const half = beam(v.lvl) / 2;
+    const list = [];
+    for (const side of [-1, 1]) {
+      // high-powered guns in the middle, low-powered ones around them
+      const guns = [];
+      const lows = spec.low;
+      for (let k = 0; k < lows; k++) guns.push('low');
+      guns.splice(Math.floor(lows / 2), 0, ...Array(spec.high).fill('high'));
+      guns.forEach((kind, i) => {
+        const along = (i - (guns.length - 1) / 2) * (length * 0.55 / Math.max(1, guns.length - 1 || 1));
+        const r = rng(hash(v.n, i, side + 2));
+        const dir = v.a + side * Math.PI / 2 + (r() - 0.5) * 0.08;
+        list.push({
+          owner, kind, ...BALL[kind], dir,
+          x0: v.x + Math.cos(v.a) * along + Math.cos(v.a + side * Math.PI / 2) * half,
+          y0: v.y + Math.sin(v.a) * along + Math.sin(v.a + side * Math.PI / 2) * half,
+          t0: v.t, done: false,
+        });
+      });
+    }
+    return list;
+  }
+  function addVolley(owner, v) {
+    for (const b of volleyBalls(owner, v)) {
+      balls.push(b);
+      effects.push({ kind: 'smoke', x: b.x0, y: b.y0, dir: b.dir, born: performance.now(), big: b.kind === 'high' });
+    }
+  }
+  function fire() {
+    const spec = CANNONS[me.lvl];
+    if (!spec || me.dead || me.reload > 0) return;
+    me.reload = spec.reload;
+    me.shots += 1;
+    const v = { n: me.shots, x: Math.round(me.x), y: Math.round(me.y), a: Math.round(me.a * 1000) / 1000, lvl: me.lvl, t: now() };
+    addVolley(ctx.profile.uid, v);
+    if (net) {
+      net.api.set(net.api.ref(net.db, `sea/shots/${ctx.profile.uid}`), { ...v, t: net.api.serverTimestamp() }).catch(() => {});
+    }
+  }
+  // Is (x, y) on this ship? (the ship as a long oval)
+  function hits(x, y, sx, sy, a, lvl, pad) {
+    const dx = x - sx;
+    const dy = y - sy;
+    const along = dx * Math.cos(a) + dy * Math.sin(a);
+    const across = -dx * Math.sin(a) + dy * Math.cos(a);
+    const L = hullLength(lvl) / 2 + pad;
+    const B = beam(lvl) / 2 + pad;
+    return (along * along) / (L * L) + (across * across) / (B * B) <= 1;
+  }
+  function updateBalls() {
+    const t = now();
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i];
+      if (b.done) { balls.splice(i, 1); continue; }
+      const e = Math.max(0, (t - b.t0) / 1000);
+      const dist = Math.min(b.range, b.speed * e);
+      b.x = b.x0 + Math.cos(b.dir) * dist;
+      b.y = b.y0 + Math.sin(b.dir) * dist;
+      b.progress = dist / b.range;
+      // hit my ship? (my computer decides my damage)
+      if (b.owner !== ctx.profile.uid && !me.dead && hits(b.x, b.y, me.x, me.y, me.a, me.lvl, b.radius)) {
+        b.done = true;
+        effects.push({ kind: 'hit', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' });
+        if (performance.now() > me.safeUntil) takeDamage(b.damage);
+        continue;
+      }
+      // hit another ship? (just the explosion; their computer takes the damage)
+      let hitOther = false;
+      for (const [uid, o] of others) {
+        if (uid !== b.owner && hits(b.x, b.y, o.x, o.y, o.a, o.lvl, b.radius)) { hitOther = true; break; }
+      }
+      if (hitOther) { b.done = true; effects.push({ kind: 'hit', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' }); continue; }
+      if (onIsland(b.x, b.y, -10)) { b.done = true; effects.push({ kind: 'sand', x: b.x, y: b.y, born: performance.now() }); continue; }
+      if (dist >= b.range) { b.done = true; effects.push({ kind: 'splash', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' }); }
+    }
+  }
+  function takeDamage(damage) {
+    me.hp = Math.max(0, me.hp - damage);
+    popped.push({ x: me.x, y: me.y - 26, born: performance.now(), text: `-${damage}`, color: '#ff8a7a' });
+    box.classList.remove('sea-hurt');
+    void box.offsetWidth;
+    box.classList.add('sea-hurt');
+    updateHud();
+    if (me.hp <= 0) sink();
+    else sendPosition(true);
+  }
+  function sink() {
+    me.dead = true;
+    me.speed = 0;
+    effects.push({ kind: 'sinking', x: me.x, y: me.y, a: me.a, lvl: me.lvl, born: performance.now() });
+    if (net) net.api.remove(net.myRef).catch(() => {});
+    el.querySelector('#sunkText').textContent = `You collected ${me.count} Barnaqule${me.count === 1 ? '' : 's'} and reached level ${me.lvl}.`;
+    setTimeout(() => { if (running) el.querySelector('#seaSunk').hidden = false; }, 1400);
   }
 
   // ----- collecting -----
@@ -396,8 +575,9 @@ function mountGame(el, ctx, leave) {
     const award = () => {
       me.count += 1;
       const lvl = levelFor(me.count);
-      popped.push({ x: me.x, y: me.y - 20, born: performance.now() });
+      popped.push({ x: me.x, y: me.y - 20, born: performance.now(), text: '+1', color: '#ffe08a' });
       if (lvl !== me.lvl) {
+        me.hp = Math.max(1, Math.min(MAX_HP[lvl], me.hp + MAX_HP[lvl] - MAX_HP[me.lvl]));   // a bigger ship: more health
         me.lvl = lvl;
         const banner = el.querySelector('#seaLevelUp');
         banner.textContent = `Level ${lvl}!`;
@@ -440,14 +620,41 @@ function mountGame(el, ctx, leave) {
     const into = me.lvl >= MAX_LEVEL ? PER_LEVEL : me.count % PER_LEVEL;
     el.querySelector('#hudBar').style.width = `${(into / PER_LEVEL) * 100}%`;
     el.querySelector('#hudBar').parentElement.title = me.lvl >= MAX_LEVEL ? 'Top level!' : `${PER_LEVEL - into} more to level ${me.lvl + 1}`;
+    el.querySelector('#hudHp').textContent = `${me.hp} / ${MAX_HP[me.lvl]}`;
+    el.querySelector('#hudHpBar').style.width = `${(me.hp / MAX_HP[me.lvl]) * 100}%`;
+    drawCannonMeter();
+  }
+  let meterState = '';
+  function drawCannonMeter() {
+    const spec = CANNONS[me.lvl];
+    const box2 = el.querySelector('#hudCannons');
+    if (!spec) {
+      if (meterState !== 'none') { box2.innerHTML = '<span class="sea-cannon-locked">Cannons at level 3</span>'; meterState = 'none'; }
+      return;
+    }
+    const ready = me.reload <= 0;
+    const key = `${me.lvl}`;
+    if (meterState !== key) {
+      box2.innerHTML = `<div class="sea-hud-row"><span class="sea-hud-label">Cannons <kbd>Space</kbd></span><span class="sea-cannon-count">${spec.low ? `${spec.low * 2} small` : ''}${spec.low && spec.high ? ' + ' : ''}${spec.high ? `${spec.high * 2} big` : ''}</span></div>
+        <div class="sea-hud-bar cannons"><span id="hudReload"></span></div>`;
+      meterState = key;
+    }
+    const bar = box2.querySelector('#hudReload');
+    bar.style.width = `${ready ? 100 : (1 - me.reload / spec.reload) * 100}%`;
+    bar.classList.toggle('ready', ready);
   }
   updateHud();
 
   // ----- moving -----
   function step(dt) {
+    life.update(dt, me, box.clientWidth, box.clientHeight);
+    updateBalls();
+    if (me.reload > 0) { me.reload = Math.max(0, me.reload - dt); drawCannonMeter(); }
+    if (me.dead) { glideOthers(dt); return; }
+    if (keys.has(' ')) fire();   // hold Space to keep firing as the cannons reload
     const length = hullLength(me.lvl);
-    const maxSpeed = 170 + me.lvl * 14;
-    const turnRate = 2.3 - me.lvl * 0.1;
+    const maxSpeed = maxSpeedOf(me.lvl);
+    const turnRate = turnRateOf(me.lvl);
     let turn = 0;
     let throttle = 0;
     if (keys.has('a') || keys.has('arrowleft')) turn -= 1;
@@ -501,7 +708,12 @@ function mountGame(el, ctx, leave) {
       if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) collect(slot, gen);
     }
 
-    // other ships glide smoothly to their latest positions
+    glideOthers(dt);
+    sendPosition(false);
+  }
+
+  // other ships glide smoothly to their latest positions
+  function glideOthers(dt) {
     const k = Math.min(1, dt * 8);
     for (const [uid, o] of others) {
       o.x += (o.tx - o.x) * k;
@@ -511,8 +723,6 @@ function mountGame(el, ctx, leave) {
       o.a += da * k;
       if (performance.now() - o.seen > STALE) others.delete(uid);
     }
-
-    sendPosition(false);
   }
 
   // ----- drawing -----
@@ -526,17 +736,36 @@ function mountGame(el, ctx, leave) {
     const cell = 110;
     const x0 = Math.floor((cam.x - w / 2) / cell) - 1;
     const y0 = Math.floor((cam.y - h / 2) / cell) - 1;
-    g.strokeStyle = 'rgba(255,255,255,0.16)';
-    g.lineWidth = 2;
+    // slow swells: wide, faint bands rolling across the sea
     g.lineCap = 'round';
+    g.lineWidth = 34;
+    g.strokeStyle = 'rgba(255,255,255,0.016)';
+    const band = 240;
+    const roll = (time / 40) % band;
+    const b0 = Math.floor((cam.y - h / 2 - cam.x * 0.35) / band) - 2;
+    for (let k = b0; k < b0 + (h + w * 0.35) / band + 5; k++) {
+      g.beginPath();
+      for (let sx = -40; sx <= w + 40; sx += 40) {
+        const wx = cam.x - w / 2 + sx;
+        const wy = k * band + roll + wx * 0.35 + Math.sin(wx / 160 + time / 1800) * 10;
+        const sy = wy - cam.y + h / 2;
+        if (sx === -40) g.moveTo(sx, sy); else g.lineTo(sx, sy);
+      }
+      g.stroke();
+    }
+    g.lineWidth = 2;
     for (let i = x0; i < x0 + w / cell + 3; i++) {
       for (let j = y0; j < y0 + h / cell + 3; j++) {
         const r = rng(hash(i, j, 7));
-        const wx = i * cell + r() * cell;
-        const wy = j * cell + r() * cell + Math.sin(time / 900 + r() * 6) * 4;
+        const phase = r() * 6.28;
+        // each little wave drifts, rises and fades on its own rhythm
+        const glow = 0.5 + 0.5 * Math.sin(time / 1500 + phase);
+        g.strokeStyle = `rgba(255,255,255,${(0.05 + glow * 0.15).toFixed(3)})`;
+        const wx = i * cell + r() * cell + Math.sin(time / 2300 + phase) * 8;
+        const wy = j * cell + r() * cell + Math.sin(time / 900 + phase) * 4;
         const sx = wx - cam.x + w / 2;
         const sy = wy - cam.y + h / 2;
-        const s = 8 + r() * 9;
+        const s = (8 + r() * 9) * (0.8 + glow * 0.3);
         g.beginPath();
         g.moveTo(sx - s, sy);
         g.quadraticCurveTo(sx - s / 2, sy - s / 2.4, sx, sy);
@@ -657,7 +886,7 @@ function mountGame(el, ctx, leave) {
     g.restore();
   }
 
-  function drawShip(x, y, a, lvl, name, mine, time, moving = 1) {
+  function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false) {
     const img = shipImages[lvl];
     const length = hullLength(lvl);
     const scale = SHIP_SCALE[lvl];
@@ -697,7 +926,138 @@ function mountGame(el, ctx, leave) {
     const ny = Math.abs(Math.sin(a)) * length * 0.5 + Math.abs(Math.cos(a)) * 190 * scale + 14;
     g.strokeText(name, 0, ny);
     g.fillText(name, 0, ny);
+    // health bar under the name
+    if (hp !== null && hp !== undefined) {
+      const max = MAX_HP[lvl];
+      const bw = 34 + lvl * 7;
+      const frac = Math.max(0, Math.min(1, hp / max));
+      g.fillStyle = 'rgba(10,30,45,0.7)';
+      g.fillRect(-bw / 2 - 1.5, ny + 5, bw + 3, 7);
+      g.fillStyle = frac > 0.5 ? '#5fd36a' : frac > 0.25 ? '#f2c94c' : '#ef5a4a';
+      g.fillRect(-bw / 2, ny + 6.5, bw * frac, 4);
+      // little marks for each high-powered hit it can take
+      g.fillStyle = 'rgba(10,30,45,0.55)';
+      for (let k = 2; k < max; k += 2) g.fillRect(-bw / 2 + (bw * k) / max - 0.5, ny + 6.5, 1, 4);
+    }
     g.restore();
+  }
+
+  function drawBall(b, cam, w, h) {
+    const x = b.x - cam.x + w / 2;
+    const y = b.y - cam.y + h / 2;
+    if (x < -30 || y < -30 || x > w + 30 || y > h + 30 || (now() - b.t0) < 0) return;
+    const lift = Math.sin(Math.PI * Math.min(1, b.progress || 0));   // up in an arc, down at the end
+    g.fillStyle = 'rgba(0, 20, 35, 0.3)';
+    g.beginPath();
+    g.ellipse(x + 3, y + 4, b.radius * 0.9, b.radius * 0.6, 0, 0, Math.PI * 2);
+    g.fill();
+    const r = b.radius * (1 + lift * 0.45);
+    const grad = g.createRadialGradient(x - r * 0.35, y - r * 0.35 - lift * 6, 0.5, x, y - lift * 6, r);
+    grad.addColorStop(0, b.kind === 'high' ? '#8c8c92' : '#77777d');
+    grad.addColorStop(1, '#1d1d21');
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(x, y - lift * 6, r, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  function drawEffects(cam, w, h, time) {
+    const t = performance.now();
+    for (let i = effects.length - 1; i >= 0; i--) {
+      const e = effects[i];
+      const age = (t - e.born) / 1000;
+      const x = e.x - cam.x + w / 2;
+      const y = e.y - cam.y + h / 2;
+      const life2 = e.kind === 'sinking' ? 2.2 : e.kind === 'smoke' ? 1.1 : 1;
+      if (age > life2) { effects.splice(i, 1); continue; }
+      if (x < -150 || y < -150 || x > w + 150 || y > h + 150) continue;
+      const p = age / life2;
+      const big = e.big ? 1.5 : 1;
+      if (e.kind === 'splash') {
+        // a column of white water, then rings spreading out
+        for (let k = 0; k < 2; k++) {
+          const rp = Math.max(0, p - k * 0.18);
+          g.strokeStyle = `rgba(255,255,255,${0.7 * (1 - rp)})`;
+          g.lineWidth = 2.5 - k;
+          g.beginPath();
+          g.ellipse(x, y, (6 + rp * 34) * big, (4 + rp * 22) * big, 0, 0, Math.PI * 2);
+          g.stroke();
+        }
+        if (p < 0.6) {
+          for (let k = 0; k < 10; k++) {
+            const ang = (k / 10) * Math.PI * 2 + e.x;
+            const d = (p * 34 + (k % 3) * 3) * big;
+            const up = Math.sin(Math.min(1, p / 0.6) * Math.PI) * 10 * big;
+            g.fillStyle = `rgba(235,247,255,${0.9 * (1 - p / 0.6)})`;
+            g.beginPath();
+            g.arc(x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.6 - up, 2.2 * big, 0, Math.PI * 2);
+            g.fill();
+          }
+          g.fillStyle = `rgba(255,255,255,${0.8 * (1 - p / 0.6)})`;
+          g.beginPath();
+          g.arc(x, y, (7 - p * 6) * big, 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (e.kind === 'hit') {
+        // a flash, flying splinters, then smoke
+        if (p < 0.25) {
+          const fr = (1 - p / 0.25);
+          const grad = g.createRadialGradient(x, y, 0, x, y, 26 * big);
+          grad.addColorStop(0, `rgba(255,240,180,${fr})`);
+          grad.addColorStop(0.5, `rgba(255,140,40,${0.8 * fr})`);
+          grad.addColorStop(1, 'rgba(255,80,20,0)');
+          g.fillStyle = grad;
+          g.beginPath();
+          g.arc(x, y, 26 * big, 0, Math.PI * 2);
+          g.fill();
+        }
+        for (let k = 0; k < 8; k++) {
+          const ang = k * 0.8 + e.y;
+          const d = p * (30 + (k % 3) * 12) * big;
+          g.save();
+          g.translate(x + Math.cos(ang) * d, y + Math.sin(ang) * d);
+          g.rotate(ang + p * 8);
+          g.fillStyle = `rgba(122, 80, 42, ${1 - p})`;
+          g.fillRect(-3, -1, 6, 2);
+          g.restore();
+        }
+        g.fillStyle = `rgba(70, 70, 75, ${0.45 * (1 - p)})`;
+        g.beginPath();
+        g.arc(x + p * 10, y - p * 14, (8 + p * 18) * big, 0, Math.PI * 2);
+        g.fill();
+      } else if (e.kind === 'sand') {
+        g.fillStyle = `rgba(230, 207, 148, ${0.8 * (1 - p)})`;
+        for (let k = 0; k < 7; k++) {
+          const ang = k * 0.9 + e.x;
+          g.beginPath();
+          g.arc(x + Math.cos(ang) * p * 22, y + Math.sin(ang) * p * 22, 4 - p * 3, 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (e.kind === 'smoke') {
+        // cannon smoke drifting off the side of the ship
+        for (let k = 0; k < 3; k++) {
+          const d = 6 + p * (18 + k * 8);
+          g.fillStyle = `rgba(235, 235, 235, ${0.55 * (1 - p)})`;
+          g.beginPath();
+          g.arc(x + Math.cos(e.dir) * d + k * 3, y + Math.sin(e.dir) * d - k * 2, (5 + p * 12) * (e.big ? 1.3 : 1), 0, Math.PI * 2);
+          g.fill();
+        }
+      } else if (e.kind === 'sinking') {
+        // the ship goes down: shrinking, fading, in a ring of foam
+        g.globalAlpha = Math.max(0, 1 - p);
+        g.save();
+        g.translate(x, y);
+        g.scale(1 - p * 0.4, 1 - p * 0.4);
+        drawShip(0, 0, e.a + p * 0.6, e.lvl, '', false, time, 0);
+        g.restore();
+        g.globalAlpha = 1;
+        g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - p)})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.ellipse(x, y, 30 + p * 80, 18 + p * 50, 0, 0, Math.PI * 2);
+        g.stroke();
+      }
+    }
   }
 
   // The fog: the border is a strict square (EDGE inside the world's edge).
@@ -822,7 +1182,9 @@ function mountGame(el, ctx, leave) {
     const h = box.clientHeight;
     const cam = { x: me.x, y: me.y };
     drawWater(cam, w, h, time);
+    life.drawWater(g, cam, w, h, time);
     drawIslands(cam, w, h, time);
+    life.drawLand(g, cam, w, h, time);
     // Barnaqules on screen
     const t = now();
     for (let slot = 0; slot < SLOTS; slot++) {
@@ -841,9 +1203,18 @@ function mountGame(el, ctx, leave) {
     }
     for (const o of others.values()) {
       const moving = Math.min(1, Math.hypot(o.tx - o.x, o.ty - o.y) / 6 + (o.movedAt && performance.now() - o.movedAt < 400 ? 1 : 0));
-      drawShip(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.a, o.lvl, o.name, false, time, moving);
+      drawShip(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.a, o.lvl, o.name, false, time, moving, typeof o.hp === 'number' ? o.hp : MAX_HP[o.lvl]);
     }
-    drawShip(w / 2, h / 2, me.a, me.lvl, ctx.profile.username, true, time, Math.min(1, me.speed / 120));
+    if (!me.dead) {
+      // blinks for the first few seconds, while it can't be hurt
+      const safe = performance.now() < me.safeUntil;
+      if (safe) g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(time / 140));
+      drawShip(w / 2, h / 2, me.a, me.lvl, ctx.profile.username, true, time, Math.min(1, me.speed / 120), me.hp);
+      g.globalAlpha = 1;
+    }
+    for (const b of balls) drawBall(b, cam, w, h);
+    drawEffects(cam, w, h, time);
+    life.drawSky(g, cam, w, h, time);
     // "+1"
     for (let i = popped.length - 1; i >= 0; i--) {
       const p = popped[i];
@@ -854,9 +1225,9 @@ function mountGame(el, ctx, leave) {
       g.textAlign = 'center';
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(10,30,45,0.7)';
-      g.fillStyle = '#ffe08a';
-      g.strokeText('+1', p.x - cam.x + w / 2, p.y - cam.y + h / 2 - age * 40);
-      g.fillText('+1', p.x - cam.x + w / 2, p.y - cam.y + h / 2 - age * 40);
+      g.fillStyle = p.color || '#ffe08a';
+      g.strokeText(p.text || '+1', p.x - cam.x + w / 2, p.y - cam.y + h / 2 - age * 40);
+      g.fillText(p.text || '+1', p.x - cam.x + w / 2, p.y - cam.y + h / 2 - age * 40);
       g.globalAlpha = 1;
     }
     drawFog(cam, w, h);
@@ -876,7 +1247,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS };
+  box.__sea = { me, others, balls, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
 
   return () => {
     running = false;
@@ -889,6 +1260,7 @@ function mountGame(el, ctx, leave) {
     stops.forEach((stop) => { try { stop(); } catch (e) { /* ignore */ } });
     if (net) {
       net.api.remove(net.myRef).catch(() => {});
+      net.api.remove(net.api.ref(net.db, `sea/shots/${ctx.profile.uid}`)).catch(() => {});
       net.api.onDisconnect(net.myRef).cancel().catch(() => {});
     }
   };
