@@ -26,15 +26,22 @@ const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 
 
 // ---------- The world ----------
 const WORLD = 6000;              // the sea is WORLD x WORLD
-const EDGE = 160;                // how close to the fog you can sail
-const FOG = 520;                 // how deep the fog bank is
+const EDGE = 260;                // the border: a strict square this far inside the world's edge
+const FOG = 420;                 // the fog starts this far inside the border and thickens to it
 const ISLANDS = 16;
 const SEED = 405;                // change to get a different map
 const SLOTS = 110;               // Barnaqules floating at once (at most)
 const LIFETIME = 60000;          // each one drifts off after a minute, and a new one appears
 const PER_LEVEL = 5;             // Barnaqules per level
 const MAX_LEVEL = 7;
-const SHIP_LENGTH = [0, 58, 70, 84, 98, 114, 130, 148];   // px, by level
+// Ship sizes by level. SHIP_SCALE: screen pixels per picture unit (sets the
+// width). The pictures (game/ships/) are 460 units wide and VIEW_H tall; the
+// hull is HULL long, so levels 4-7 are longer ships, not just bigger ones.
+const SHIP_SCALE = [0, 0.193, 0.233, 0.28, 0.31, 0.33, 0.35, 0.37];
+const VIEW_H = [0, 580, 580, 580, 580, 680, 800, 640];
+const HULL = [0, 300, 300, 300, 400, 460, 480, 440];
+const hullLength = (lvl) => HULL[lvl] * SHIP_SCALE[lvl];   // px
+const beam = (lvl) => 180 * SHIP_SCALE[lvl];                // px, roughly the hull's width
 const SEND_EVERY = 120;          // ms between position updates
 const STALE = 12000;             // a ship that hasn't updated in this long is gone
 
@@ -62,20 +69,28 @@ function makeIslands() {
     // keep apart, and keep the middle (where ships start) clear
     if (list.some((i) => Math.hypot(i.x - x, i.y - y) < i.radius + radius + 260)) continue;
     if (Math.hypot(x - WORLD / 2, y - WORLD / 2) < radius + 320) continue;
+    // the outline: big lumps plus small bumps, and some islands stretched long
     const bumps = [];
-    for (let k = 0; k < 18; k++) bumps.push(0.78 + r() * 0.34);
+    const lumpA = r() * 6.28, lumpB = r() * 6.28;
+    const lumpSize = 0.12 + r() * 0.2;
+    for (let k = 0; k < 28; k++) {
+      const ang = (k / 28) * Math.PI * 2;
+      bumps.push(Math.max(0.42, 0.86 + lumpSize * Math.sin(ang * 2 + lumpA) + 0.1 * Math.sin(ang * 3 + lumpB) + (r() - 0.5) * 0.22));
+    }
+    const stretch = r() * 0.45;            // 0 = round, 0.45 = long and thin
+    const turn = r() * Math.PI;
     const palms = [];
     for (let k = 0; k < Math.round(radius / 45); k++) {
       const ang = r() * Math.PI * 2;
-      const d = r() * radius * 0.5;
+      const d = r() * radius * 0.35;
       palms.push({ x: Math.cos(ang) * d, y: Math.sin(ang) * d, s: 0.8 + r() * 0.5, rot: r() * Math.PI });
     }
     const rocks = [];
     for (let k = 0; k < 3; k++) {
       const ang = r() * Math.PI * 2;
-      rocks.push({ x: Math.cos(ang) * radius * 0.65, y: Math.sin(ang) * radius * 0.65, s: 6 + r() * 8 });
+      rocks.push({ ang, s: 6 + r() * 8 });
     }
-    list.push({ x, y, radius, bumps, palms, rocks });
+    list.push({ x, y, radius, bumps, palms, rocks, stretch, turn });
   }
   return list;
 }
@@ -89,7 +104,8 @@ function islandRadiusAt(island, angle) {
   const t = f - i;
   const a = island.bumps[i % n];
   const b = island.bumps[(i + 1) % n];
-  return island.radius * (a + (b - a) * (0.5 - Math.cos(t * Math.PI) / 2));
+  const along = Math.cos(2 * (angle - island.turn));   // 1 along the island's long way, -1 across
+  return island.radius * (a + (b - a) * (0.5 - Math.cos(t * Math.PI) / 2)) * (1 + island.stretch * along * 0.6);
 }
 function onIsland(x, y, pad = 0) {
   return ISLAND_LIST.some((i) => {
@@ -102,8 +118,8 @@ function onIsland(x, y, pad = 0) {
 function barnaquleAt(slot, g) {
   for (let tryN = 0; tryN < 8; tryN++) {
     const r = rng(hash(SEED, slot, g, tryN));
-    const x = EDGE + 120 + r() * (WORLD - 2 * (EDGE + 120));
-    const y = EDGE + 120 + r() * (WORLD - 2 * (EDGE + 120));
+    const x = EDGE + 200 + r() * (WORLD - 2 * (EDGE + 200));
+    const y = EDGE + 200 + r() * (WORLD - 2 * (EDGE + 200));
     if (!onIsland(x, y, 60)) return { x, y, spin: r() * Math.PI * 2, kind: Math.floor(r() * 3) };
   }
   return null;
@@ -257,6 +273,7 @@ function mountGame(el, ctx, leave) {
   let serverOffset = 0;
   let net = null;              // { api, db, myRef } once connected
   let solo = false;
+  let connected = false;
   let lastSent = 0;
   let best = Number(localStorage.getItem(`barque.seaBest.${ctx.profile.uid}`) || 0);
   let running = true;
@@ -305,6 +322,15 @@ function mountGame(el, ctx, leave) {
     const myRef = api.ref(db, `sea/players/${ctx.profile.uid}`);
     net = { api, db, myRef };
     stops.push(api.onValue(api.ref(db, '.info/serverTimeOffset'), (s) => { serverOffset = s.val() || 0; }));
+    // Are we really connected? (If the database doesn't exist, or the Wi-Fi
+    // blocks it, this stays false and the game says you're sailing alone.)
+    stops.push(api.onValue(api.ref(db, '.info/connected'), (s) => {
+      const was = connected;
+      connected = Boolean(s.val());
+      if (connected && !was) { sendPosition(true); sendBest(); }
+      showStatus();
+    }));
+    setTimeout(() => { if (!connected) showStatus(); }, 6000);
     // When this tab closes or loses its connection, take the ship off the sea
     api.onDisconnect(myRef).remove();
     sendPosition(true);
@@ -337,6 +363,12 @@ function mountGame(el, ctx, leave) {
   }
   function showStatus() {
     if (solo) return;
+    if (!connected) {
+      status.textContent = "Sailing alone: can't reach the other ships right now.";
+      status.classList.add('solo');
+      return;
+    }
+    status.classList.remove('solo');
     const n = others.size;
     status.textContent = n ? `${n} other ship${n === 1 ? '' : 's'} at sea` : 'No other ships at sea right now';
   }
@@ -377,30 +409,29 @@ function mountGame(el, ctx, leave) {
       updateHud();
       saveBest();
     };
-    if (!net) {   // alone: just take it
-      taken[slot] = { g: gen, uid: ctx.profile.uid };
-      award();
-      return;
+    // Count it straight away, then tell everyone else it's gone. (Waiting for
+    // the database to answer first meant nothing counted when it was slow.)
+    taken[slot] = { g: gen, uid: ctx.profile.uid };
+    award();
+    if (net) {
+      net.api.set(net.api.ref(net.db, `sea/taken/${slot}`), { g: gen, uid: ctx.profile.uid }).catch(() => {});
     }
-    // First to claim it gets it (a transaction can't give it to two people)
-    taken[slot] = { g: gen, uid: ctx.profile.uid };   // hide it right away
-    net.api.runTransaction(net.api.ref(net.db, `sea/taken/${slot}`), (cur) => {
-      if (cur && cur.g >= gen) return undefined;      // someone already has it
-      return { g: gen, uid: ctx.profile.uid };
-    }).then((result) => {
-      if (result.committed && result.snapshot.val() && result.snapshot.val().uid === ctx.profile.uid) award();
-    }).catch(() => {});
   }
 
+  let savedBest = 0;   // the best already sent to the database this voyage
   function saveBest() {
     if (me.count <= best) return;
     best = me.count;
     try { localStorage.setItem(`barque.seaBest.${ctx.profile.uid}`, String(best)); } catch (e) { /* ignore */ }
-    if (!net) return;
-    net.api.runTransaction(net.api.ref(net.db, `sea/best/${ctx.profile.uid}`), (cur) => {
-      if (cur && cur.best >= me.count) return undefined;
-      return { name: ctx.profile.username, best: me.count, lvl: me.lvl };
-    }).catch(() => {});
+    sendBest();
+  }
+  function sendBest() {
+    if (!net || best <= savedBest) return;
+    const value = best;
+    // the rules only accept a score that isn't lower than the one saved
+    net.api.set(net.api.ref(net.db, `sea/best/${ctx.profile.uid}`), { name: ctx.profile.username, best: value, lvl: levelFor(value) })
+      .then(() => { savedBest = Math.max(savedBest, value); })
+      .catch(() => {});
   }
 
   function updateHud() {
@@ -414,7 +445,7 @@ function mountGame(el, ctx, leave) {
 
   // ----- moving -----
   function step(dt) {
-    const length = SHIP_LENGTH[me.lvl];
+    const length = hullLength(me.lvl);
     const maxSpeed = 170 + me.lvl * 14;
     const turnRate = 2.3 - me.lvl * 0.1;
     let turn = 0;
@@ -442,7 +473,7 @@ function mountGame(el, ctx, leave) {
     let nx = me.x + Math.cos(me.a) * me.speed * dt;
     let ny = me.y + Math.sin(me.a) * me.speed * dt;
     // islands: slide around them
-    const r = length * 0.32;
+    const r = beam(me.lvl) * 0.55 + length * 0.12;
     for (const isl of ISLAND_LIST) {
       const ang = Math.atan2(ny - isl.y, nx - isl.x);
       const limit = islandRadiusAt(isl, ang) + r;
@@ -462,7 +493,7 @@ function mountGame(el, ctx, leave) {
 
     // Barnaqules within reach
     const t = now();
-    const reach = length * 0.45 + 16;
+    const reach = length * 0.4 + 16;
     for (let slot = 0; slot < SLOTS; slot++) {
       const gen = generationOf(slot, t);
       if (taken[slot] && taken[slot].g >= gen) continue;
@@ -515,11 +546,11 @@ function mountGame(el, ctx, leave) {
     }
   }
 
-  function islandPath(isl, cx, cy, grow) {
+  function islandPath(isl, cx, cy, grow, factor = 1) {
     g.beginPath();
-    for (let k = 0; k <= 48; k++) {
-      const ang = (k / 48) * Math.PI * 2;
-      const rr = islandRadiusAt(isl, ang) + grow;
+    for (let k = 0; k <= 64; k++) {
+      const ang = (k / 64) * Math.PI * 2;
+      const rr = islandRadiusAt(isl, ang) * factor + grow;
       const px = cx + Math.cos(ang) * rr;
       const py = cy + Math.sin(ang) * rr;
       if (k === 0) g.moveTo(px, py); else g.lineTo(px, py);
@@ -542,19 +573,25 @@ function mountGame(el, ctx, leave) {
       islandPath(isl, cx, cy, 0);
       g.fillStyle = '#e6cf94';
       g.fill();
-      islandPath(isl, cx, cy, -isl.radius * 0.22);
+      islandPath(isl, cx, cy, 0, 0.76);
       g.fillStyle = '#6fa24a';
       g.fill();
-      islandPath(isl, cx, cy, -isl.radius * 0.45);
+      islandPath(isl, cx, cy, 0, 0.5);
       g.fillStyle = '#5a8c3a';
       g.fill();
       for (const rock of isl.rocks) {
         g.fillStyle = '#8b8378';
         g.beginPath();
-        g.arc(cx + rock.x, cy + rock.y, rock.s, 0, Math.PI * 2);
+        const rd = islandRadiusAt(isl, rock.ang) * 0.72;
+        g.arc(cx + Math.cos(rock.ang) * rd, cy + Math.sin(rock.ang) * rd, rock.s, 0, Math.PI * 2);
         g.fill();
       }
-      for (const p of isl.palms) drawPalm(cx + p.x, cy + p.y, p.s, p.rot);
+      for (const p of isl.palms) {
+        // pull each palm in so it stays on land, whatever the island's shape
+        const ang = Math.atan2(p.y, p.x);
+        const keep = Math.min(1, (islandRadiusAt(isl, ang) * 0.6) / Math.max(1, Math.hypot(p.x, p.y)));
+        drawPalm(cx + p.x * keep, cy + p.y * keep, p.s, p.rot);
+      }
     }
   }
 
@@ -622,8 +659,8 @@ function mountGame(el, ctx, leave) {
 
   function drawShip(x, y, a, lvl, name, mine, time, moving = 1) {
     const img = shipImages[lvl];
-    const length = SHIP_LENGTH[lvl];
-    const scale = length / 300;              // the pictures' hulls are 300 units long
+    const length = hullLength(lvl);
+    const scale = SHIP_SCALE[lvl];
     g.save();
     g.translate(x, y);
     // wake: two foamy lines spreading out behind, while moving
@@ -647,7 +684,7 @@ function mountGame(el, ctx, leave) {
     g.save();
     g.rotate(a + Math.PI / 2);                // pictures point up; a = 0 means east
     g.rotate(Math.sin(time / 700 + x) * 0.02);
-    if (img && img.complete && img.naturalWidth) g.drawImage(img, -230 * scale, -290 * scale, 460 * scale, 580 * scale);
+    if (img && img.complete && img.naturalWidth) g.drawImage(img, -230 * scale, -VIEW_H[lvl] / 2 * scale, 460 * scale, VIEW_H[lvl] * scale);
     else { g.fillStyle = '#8b5a2e'; g.fillRect(-length * 0.2, -length / 2, length * 0.4, length); }
     g.restore();
     // name under the ship
@@ -656,80 +693,128 @@ function mountGame(el, ctx, leave) {
     g.lineWidth = 4;
     g.strokeStyle = 'rgba(10,30,45,0.75)';
     g.fillStyle = mine ? '#ffe08a' : '#ffffff';
-    const ny = Math.max(length * 0.62, 200 * scale) + 14;   // below the hull (and any wings)
+    // below the ship, whichever way it's pointing (and below any wings)
+    const ny = Math.abs(Math.sin(a)) * length * 0.5 + Math.abs(Math.cos(a)) * 190 * scale + 14;
     g.strokeText(name, 0, ny);
     g.fillText(name, 0, ny);
     g.restore();
   }
 
-  // The fog is worked out on a small canvas (1 pixel for every 8) and
-  // stretched over the screen, which keeps it soft and fast.
-  const fogCanvas = document.createElement('canvas');
-  const fg = fogCanvas.getContext('2d');
-  let fogImage = null;
-  function drawFog(cam, w, h, time) {
-    const cell = 8;
-    const fw = Math.ceil(w / cell) + 1;
-    const fh = Math.ceil(h / cell) + 1;
-    // skip the work when no fog is on screen
-    const nearEdge = cam.x - w / 2 < FOG || cam.y - h / 2 < FOG || cam.x + w / 2 > WORLD - FOG || cam.y + h / 2 > WORLD - FOG;
-    if (!nearEdge) return;
-    if (fogCanvas.width !== fw || fogCanvas.height !== fh) {
-      fogCanvas.width = fw;
-      fogCanvas.height = fh;
-      fogImage = fg.createImageData(fw, fh);
+  // The fog: the border is a strict square (EDGE inside the world's edge).
+  // Toward it the sea fades to white, more and more opaque, and past it is
+  // solid fog. Four soft strips (one per side) plus the corners.
+  const FOG_RGB = '232, 238, 241';
+  function fogStrip(x0, y0, x1, y1, rx, ry, rw, rh) {
+    const grad = g.createLinearGradient(x0, y0, x1, y1);   // from clear to solid
+    grad.addColorStop(0, `rgba(${FOG_RGB}, 0)`);
+    grad.addColorStop(0.45, `rgba(${FOG_RGB}, 0.35)`);
+    grad.addColorStop(0.8, `rgba(${FOG_RGB}, 0.8)`);
+    grad.addColorStop(1, `rgba(${FOG_RGB}, 0.97)`);
+    g.fillStyle = grad;
+    g.fillRect(rx, ry, rw, rh);
+  }
+  function drawFog(cam, w, h) {
+    // world -> screen
+    const X = (wx) => wx - cam.x + w / 2;
+    const Y = (wy) => wy - cam.y + h / 2;
+    const inL = X(EDGE + FOG), inR = X(WORLD - EDGE - FOG);   // where the fog starts
+    const inT = Y(EDGE + FOG), inB = Y(WORLD - EDGE - FOG);
+    // The fog keeps thickening a little past the border, so you can still
+    // just see your ship at the border, and the border itself has no line.
+    const OUT = EDGE - 140;
+    const bL = X(OUT), bR = X(WORLD - OUT), bT = Y(OUT), bB = Y(WORLD - OUT);   // solid fog from here
+    if (inL <= 0 && inT <= 0 && inR >= w && inB >= h) return;   // no fog on screen
+    g.save();
+    // solid fog beyond the border
+    g.fillStyle = `rgba(${FOG_RGB}, 0.97)`;
+    g.beginPath();
+    g.rect(0, 0, w, h);
+    g.rect(bL, bT, bR - bL, bB - bT);
+    g.fill('evenodd');
+    // the four sides (each strip stops where the corners start)
+    const top = Math.max(bT, inT), bottom = Math.min(bB, inB);
+    const left = Math.max(bL, inL), right = Math.min(bR, inR);
+    fogStrip(inL, 0, bL, 0, bL, top, inL - bL, bottom - top);
+    fogStrip(inR, 0, bR, 0, inR, top, bR - inR, bottom - top);
+    fogStrip(0, inT, 0, bT, left, bT, right - left, inT - bT);
+    fogStrip(0, inB, 0, bB, left, inB, right - left, bB - inB);
+    // the corners: round, so the sides meet without a seam
+    for (const [cx, cy, x, y] of [[inL, inT, bL, bT], [inR, inT, inR, bT], [inL, inB, bL, inB], [inR, inB, inR, inB]]) {
+      const grad = g.createRadialGradient(cx, cy, 0, cx, cy, FOG + 140);
+      grad.addColorStop(0, `rgba(${FOG_RGB}, 0)`);
+      grad.addColorStop(0.45, `rgba(${FOG_RGB}, 0.35)`);
+      grad.addColorStop(0.8, `rgba(${FOG_RGB}, 0.8)`);
+      grad.addColorStop(1, `rgba(${FOG_RGB}, 0.97)`);
+      g.fillStyle = grad;
+      g.fillRect(x, y, FOG + 140, FOG + 140);
     }
-    const data = fogImage.data;
-    const left = cam.x - w / 2;
-    const top = cam.y - h / 2;
-    const t1 = time / 2600;
-    const t2 = time / 3400;
-    for (let j = 0; j < fh; j++) {
-      const wy = top + j * cell;
-      for (let i = 0; i < fw; i++) {
-        const wx = left + i * cell;
-        const d = Math.min(wx, wy, WORLD - wx, WORLD - wy);
-        let a = 0;
-        if (d < FOG) {
-          const f = 1 - Math.max(0, d) / FOG;          // 0 at the fog's inner edge, 1 at the world's edge
-          // rolling puffs
-          const puff = Math.sin(wx / 190 + t1) * Math.sin(wy / 230 - t2) + Math.sin((wx + wy) / 310 + t2) * 0.6;
-          a = Math.min(0.97, Math.max(0, f * f * (3 - 2 * f) * 1.05 + puff * 0.16 * f));
-          if (d < 0) a = 0.97;
-        }
-        const k = (j * fw + i) * 4;
-        data[k] = 226; data[k + 1] = 234; data[k + 2] = 238; data[k + 3] = a * 255;
-      }
-    }
-    fg.putImageData(fogImage, 0, 0);
-    g.imageSmoothingEnabled = true;
-    g.drawImage(fogCanvas, 0, 0, fw * cell, fh * cell);
+    g.restore();
   }
 
+  // Your arrow on the minimap: a random bright colour, never sand-coloured
+  // (it would blend into the islands) or sea-blue.
+  const arrowColor = (() => {
+    const hues = [[0, 25], [95, 170], [270, 340]];
+    const [lo, hi] = hues[Math.floor(Math.random() * hues.length)];
+    return `hsl(${Math.round(lo + Math.random() * (hi - lo))}, 90%, 58%)`;
+  })();
+  // The islands are drawn once (they never change), then copied each frame
+  const islandMap = document.createElement('canvas');
+  islandMap.width = mini.width;
+  islandMap.height = mini.height;
+  {
+    const im = islandMap.getContext('2d');
+    const s = mini.width / WORLD;
+    im.fillStyle = 'rgba(23, 89, 127, 0.9)';
+    im.fillRect(0, 0, mini.width, mini.height);
+    // the fog and the border
+    im.fillStyle = 'rgba(232, 238, 241, 0.35)';
+    im.fillRect(0, 0, mini.width, mini.height);
+    im.fillStyle = 'rgba(23, 89, 127, 1)';
+    im.fillRect((EDGE + FOG * 0.5) * s, (EDGE + FOG * 0.5) * s, (WORLD - 2 * EDGE - FOG) * s, (WORLD - 2 * EDGE - FOG) * s);
+    im.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    im.lineWidth = 1.5;
+    im.strokeRect(EDGE * s, EDGE * s, (WORLD - 2 * EDGE) * s, (WORLD - 2 * EDGE) * s);
+    im.fillStyle = '#e6cf94';
+    for (const isl of ISLAND_LIST) {
+      im.beginPath();
+      for (let k = 0; k <= 40; k++) {
+        const ang = (k / 40) * Math.PI * 2;
+        const rr = islandRadiusAt(isl, ang);
+        const px = (isl.x + Math.cos(ang) * rr) * s;
+        const py = (isl.y + Math.sin(ang) * rr) * s;
+        if (k === 0) im.moveTo(px, py); else im.lineTo(px, py);
+      }
+      im.closePath();
+      im.fill();
+    }
+  }
   function drawMinimap() {
     const s = mini.width / WORLD;
     mg.clearRect(0, 0, mini.width, mini.height);
-    mg.fillStyle = 'rgba(23, 89, 127, 0.85)';
-    mg.fillRect(0, 0, mini.width, mini.height);
-    mg.strokeStyle = 'rgba(226,234,238,0.8)';
-    mg.lineWidth = FOG * s;
-    mg.strokeRect(FOG * s / 2, FOG * s / 2, mini.width - FOG * s, mini.height - FOG * s);
-    mg.fillStyle = '#e6cf94';
-    for (const isl of ISLAND_LIST) {
-      mg.beginPath();
-      mg.arc(isl.x * s, isl.y * s, Math.max(2, isl.radius * s), 0, Math.PI * 2);
-      mg.fill();
-    }
+    mg.drawImage(islandMap, 0, 0);
     mg.fillStyle = '#ffffff';
     for (const o of others.values()) {
       mg.beginPath();
       mg.arc(o.x * s, o.y * s, 2.5, 0, Math.PI * 2);
       mg.fill();
     }
-    mg.fillStyle = '#ffd23f';
+    // you: an arrow pointing the way you're sailing
+    mg.save();
+    mg.translate(me.x * s, me.y * s);
+    mg.rotate(me.a);
     mg.beginPath();
-    mg.arc(me.x * s, me.y * s, 4, 0, Math.PI * 2);
+    mg.moveTo(7, 0);
+    mg.lineTo(-5, -5);
+    mg.lineTo(-2.5, 0);
+    mg.lineTo(-5, 5);
+    mg.closePath();
+    mg.fillStyle = arrowColor;
+    mg.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    mg.lineWidth = 1.2;
     mg.fill();
+    mg.stroke();
+    mg.restore();
   }
 
   function draw(time) {
@@ -774,7 +859,7 @@ function mountGame(el, ctx, leave) {
       g.fillText('+1', p.x - cam.x + w / 2, p.y - cam.y + h / 2 - age * 40);
       g.globalAlpha = 1;
     }
-    drawFog(cam, w, h, time);
+    drawFog(cam, w, h);
     drawMinimap();
   }
 
