@@ -82,13 +82,12 @@ const MAX_HP = [0, 2, 5, 8, 11, 14, 17, 20];
 const SAFE_SECONDS = 3;          // no damage just after setting sail
 
 // ---------- Pirates ----------
-// Three kinds: black-and-red versions of the level 2, 3 and 5 ships. The
-// smaller ones turn up more often. A level 2 ship has no cannons, so level 2
-// pirates use the level 3 cannons.
-const PIRATE_LEVELS = [2, 3, 5];
+// Three kinds: black-and-red versions of the level 3, 4 and 5 ships, with
+// the same cannons as those levels. The smaller ones turn up more often.
+const PIRATE_LEVELS = [3, 4, 5];
 const PIRATE_CHANCE = [0.55, 0.3, 0.15];
-const PIRATE_REWARD = { 2: 10, 3: 20, 5: 40 };      // Barnaqules for sinking one
-const PIRATE_CANNONS = { 2: 3, 3: 3, 5: 5 };        // whose cannon pattern each uses
+const PIRATE_REWARD = { 3: 10, 4: 20, 5: 40 };      // Barnaqules for sinking one
+const PIRATE_CANNONS = { 3: 3, 4: 4, 5: 5 };        // whose cannon pattern each uses
 const MAX_PIRATES = 10;
 const PIRATE_SEND_EVERY = 200;                       // ms between pirate position updates
 const VIEW_DEFAULT = { vw: 600, vh: 420 };           // half a screen, if a player hasn't said
@@ -722,7 +721,7 @@ function mountGame(el, ctx, leave) {
   // ----- the host moves every pirate -----
   function spawnPirate() {
     const r = Math.random();
-    const lvl = r < PIRATE_CHANCE[0] ? 2 : r < PIRATE_CHANCE[0] + PIRATE_CHANCE[1] ? 3 : 5;
+    const lvl = r < PIRATE_CHANCE[0] ? PIRATE_LEVELS[0] : r < PIRATE_CHANCE[0] + PIRATE_CHANCE[1] ? PIRATE_LEVELS[1] : PIRATE_LEVELS[2];
     // somewhere along the fog, pointing in toward the middle-ish
     const side = Math.floor(Math.random() * 4);
     const along = EDGE + FOG + Math.random() * (WORLD - 2 * (EDGE + FOG));
@@ -745,9 +744,16 @@ function mountGame(el, ctx, leave) {
   function clearHeading(pr, want) {
     const look = 120 + hullLength(pr.lvl);
     const pad = beam(pr.lvl) + 20;
+    // other pirates are obstacles too
+    const near = [...pirates.values()].filter((o) => o !== pr && !o.sunk && Math.abs(o.x - pr.x) < 600 && Math.abs(o.y - pr.y) < 600);
     const clear = (ang) => {
       for (const d of [look * 0.5, look]) {
-        if (onIsland(pr.x + Math.cos(ang) * d, pr.y + Math.sin(ang) * d, pad)) return false;
+        const px = pr.x + Math.cos(ang) * d;
+        const py = pr.y + Math.sin(ang) * d;
+        if (onIsland(px, py, pad)) return false;
+        for (const o of near) {
+          if (Math.hypot(o.x - px, o.y - py) < (hullLength(o.lvl) + hullLength(pr.lvl)) * 0.45 + 30) return false;
+        }
       }
       return true;
     };
@@ -775,18 +781,35 @@ function mountGame(el, ctx, leave) {
       if (live < MAX_PIRATES) spawnPirate();
     }
     const people = sailors();
+    // Only one pirate chases each player. A pirate already chasing someone
+    // who can still see it keeps them; anyone left over gets the nearest
+    // free pirate on their screen. Every other pirate keeps wandering, even
+    // if a player can see it.
+    const chaserOf = new Map();   // player uid -> pirate
+    const live2 = [...pirates.values()].filter((p) => !p.sunk);
+    for (const pr of live2) {
+      const sp = people.find((x) => x.uid === pr.target);
+      if (pr.st === 'c' && sp && inView(pr, sp) && !chaserOf.has(sp.uid)) chaserOf.set(sp.uid, pr);
+    }
+    for (const sp of people) {
+      if (chaserOf.has(sp.uid)) continue;
+      let pick = null;
+      let bestD = Infinity;
+      for (const pr of live2) {
+        if ([...chaserOf.values()].includes(pr) || !inView(pr, sp)) continue;
+        const d = Math.hypot(sp.x - pr.x, sp.y - pr.y);
+        if (d < bestD) { bestD = d; pick = pr; }
+      }
+      if (pick) chaserOf.set(sp.uid, pick);
+    }
+    const targetOf = new Map([...chaserOf].map(([uid, pr]) => [pr, people.find((x) => x.uid === uid)]));
     for (const pr of pirates.values()) {
       if (pr.sunk) continue;
       const maxSpeed = maxSpeedOf(pr.lvl) * 0.8;
       const turnRate = turnRateOf(pr.lvl) * 0.9;
-      // who can see it? (the nearest of them is its target)
-      let target = null;
-      let best = Infinity;
-      for (const sp of people) {
-        if (!inView(pr, sp)) continue;
-        const d = Math.hypot(sp.x - pr.x, sp.y - pr.y);
-        if (d < best) { best = d; target = sp; }
-      }
+      // its player to chase, if it's been given one
+      const target = targetOf.get(pr) || null;
+      const best = target ? Math.hypot(target.x - pr.x, target.y - pr.y) : Infinity;
       let want = pr.a;
       let speed = maxSpeed * 0.6;
       const cannon = CANNONS[PIRATE_CANNONS[pr.lvl]];
@@ -835,6 +858,13 @@ function mountGame(el, ctx, leave) {
         const ang = Math.atan2(ny - isl.y, nx - isl.x);
         const limit = islandRadiusAt(isl, ang) + beam(pr.lvl) * 0.55;
         if (Math.hypot(nx - isl.x, ny - isl.y) < limit) { nx = isl.x + Math.cos(ang) * limit; ny = isl.y + Math.sin(ang) * limit; }
+      }
+      // and never sail through each other
+      for (const o of live2) {
+        if (o === pr) continue;
+        const gap = (beam(o.lvl) + beam(pr.lvl)) * 0.6 + 10;
+        const d = Math.hypot(nx - o.x, ny - o.y);
+        if (d < gap && d > 0.01) { nx = o.x + ((nx - o.x) / d) * gap; ny = o.y + ((ny - o.y) / d) * gap; }
       }
       pr.x = Math.max(EDGE, Math.min(WORLD - EDGE, nx));
       pr.y = Math.max(EDGE, Math.min(WORLD - EDGE, ny));

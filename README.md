@@ -36,7 +36,7 @@ A website for Bellevue High School's student newspaper, the Barque.
 | `js/sea.js` | Barnaqule: the online sailing game (lobby, high scores, the sea) |
 | `js/sea-life.js` | Barnaqule: seagulls, crabs, whales, sharks and dolphins |
 | `game/ships/ship1.svg` … `ship7.svg` | The 7 ship levels, seen from above |
-| `game/ships/pirate2.svg`, `pirate3.svg`, `pirate5.svg` | The 3 kinds of pirate ship |
+| `game/ships/pirate3.svg`, `pirate4.svg`, `pirate5.svg` | The 3 kinds of pirate ship |
 | `database.rules.json` | Security rules for the Realtime Database (the game) |
 | `js/profile-types.js` | Set Profile Types page (editors only) |
 | `js/theme.js` | Season themes (Settings → Spring, Summer, Fall, Winter); colors are in `css/style.css` |
