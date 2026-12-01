@@ -1716,3 +1716,4 @@ body.sea-mode .main { padding: 0; overflow: hidden; }
 .sea-leave.sea-sunk-leave { position: static; }
 /* In the sea the page uses the whole middle, however wide it gets */
 body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
+.sea-help strong.pirate-word { background: #2a1414; color: #ff6b5e; }

@@ -145,7 +145,7 @@ The game keeps ship positions in Firebase's **Realtime Database** (a second, fre
 51. Open its **Rules** tab, delete everything there, paste the whole of `database.rules.json`, and click **Publish**.
 52. That's it. The game finds the database by itself. (Only if you picked a location other than us-central1: copy the address shown at the top of the Data tab, e.g. `https://barque-plus-default-rtdb.europe-west1.firebasedatabase.app`, and add it to `js/firebase-config.js` as `databaseURL: "…",`.)
 
-**Cannons update:** `database.rules.json` gained a part for cannon volleys (`shots`). Paste it into the Realtime Database's Rules tab and **Publish** again whenever it changes.
+**Cannons and pirates updates:** `database.rules.json` gained parts for cannon volleys (`shots`) and pirates (`pirates`, `pirateShots`). Paste it into the Realtime Database's Rules tab and **Publish** again whenever it changes.
 
 Without the Realtime Database (or if school Wi-Fi blocks it) the game still works, but you sail alone and high scores are only kept on that computer.
 The Realtime Database's free plan allows 100 people connected at once.

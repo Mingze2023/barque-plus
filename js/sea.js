@@ -15,6 +15,13 @@
 //   sea/taken/{slot}    { g, uid }                  who got each Barnaqule
 //   sea/best/{uid}      { name, best, lvl }         high scores
 //   sea/shots/{uid}     { n, x, y, a, lvl, t }      your latest cannon volley
+//   sea/pirates/{id}    { x, y, a, lvl, st, hp, t } pirate ships (see below)
+//   sea/pirateShots/{id} { n, x, y, a, lvl, cl, t } a pirate's latest volley
+//
+// Pirates are computer-controlled ships. One player's computer (the "host":
+// whoever is at sea with the first user id) moves them for everyone; if the
+// host leaves, the next player takes over where they left off. Whoever's
+// cannonball sinks a pirate gets its Barnaqules.
 //
 // Cannons (level 3 and up): press Space. Each player's own computer works
 // out whether a cannonball hit their ship and takes the damage.
@@ -37,7 +44,7 @@ const ISLANDS = 16;
 const SEED = 405;                // change to get a different map
 const SLOTS = 110;               // Barnaqules floating at once (at most)
 const LIFETIME = 60000;          // each one drifts off after a minute, and a new one appears
-const PER_LEVEL = 5;             // Barnaqules per level
+const PER_LEVEL = 10;            // Barnaqules per level
 const MAX_LEVEL = 7;
 // Ship sizes by level. SHIP_SCALE: screen pixels per picture unit (sets the
 // width). The pictures (game/ships/) are 460 units wide and VIEW_H tall; the
@@ -73,6 +80,18 @@ const BALL = {
 // (2), level 7 takes 10 of them (20).
 const MAX_HP = [0, 2, 5, 8, 11, 14, 17, 20];
 const SAFE_SECONDS = 3;          // no damage just after setting sail
+
+// ---------- Pirates ----------
+// Three kinds: black-and-red versions of the level 2, 3 and 5 ships. The
+// smaller ones turn up more often. A level 2 ship has no cannons, so level 2
+// pirates use the level 3 cannons.
+const PIRATE_LEVELS = [2, 3, 5];
+const PIRATE_CHANCE = [0.55, 0.3, 0.15];
+const PIRATE_REWARD = { 2: 10, 3: 20, 5: 40 };      // Barnaqules for sinking one
+const PIRATE_CANNONS = { 2: 3, 3: 3, 5: 5 };        // whose cannon pattern each uses
+const MAX_PIRATES = 10;
+const PIRATE_SEND_EVERY = 200;                       // ms between pirate position updates
+const VIEW_DEFAULT = { vw: 600, vh: 420 };           // half a screen, if a player hasn't said
 const STALE = 12000;             // a ship that hasn't updated in this long is gone
 
 // ---------- Seeded random numbers (the same for everyone) ----------
@@ -160,7 +179,14 @@ function generationOf(slot, now) {
 
 // ---------- Ship pictures ----------
 const shipImages = [];
+const pirateImages = {};
 function loadShipImages() {
+  for (const lvl of PIRATE_LEVELS) {
+    if (pirateImages[lvl]) continue;
+    const img = new Image();
+    img.src = `game/ships/pirate${lvl}.svg`;
+    pirateImages[lvl] = img;
+  }
   for (let lvl = 1; lvl <= MAX_LEVEL; lvl++) {
     if (shipImages[lvl]) continue;
     const img = new Image();
@@ -225,6 +251,7 @@ function mountLobby(el, ctx, enter) {
           <p><strong>W</strong> / <strong>↑</strong> sail · <strong>A D</strong> / <strong>← →</strong> turn · <strong>S</strong> / <strong>↓</strong> slow down</p>
           <p>or hold the mouse button to sail toward the pointer.</p>
           <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
+          <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
           <p>Every ${PER_LEVEL} Barnaqules: a bigger, faster ship (${MAX_LEVEL} levels) with more health and more cannons. Sink, and you start again at level 1.</p>
         </div>
       </section>
@@ -407,14 +434,27 @@ function mountGame(el, ctx, leave) {
         const o = others.get(uid);
         if (o) {
           if (o.tx !== p.x || o.ty !== p.y) o.movedAt = performance.now();
-          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, seen: performance.now() });
+          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, vw: p.vw, vh: p.vh, seen: performance.now() });
         }
-        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, seen: performance.now() });
+        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, vw: p.vw, vh: p.vh, seen: performance.now() });
       }
       for (const uid of [...others.keys()]) if (!all[uid]) others.delete(uid);
       showStatus();
     }, () => goSolo()));
     stops.push(api.onValue(api.ref(db, 'sea/taken'), (snap) => { taken = snap.val() || {}; }, () => {}));
+    // pirates (moved by the host) and their volleys
+    stops.push(api.onValue(api.ref(db, 'sea/pirates'), (snap) => readPirates(snap.val() || {}), () => {}));
+    let firstPirateShots = true;
+    stops.push(api.onValue(api.ref(db, 'sea/pirateShots'), (snap) => {
+      for (const [id, v] of Object.entries(snap.val() || {})) {
+        if (!v || typeof v.n !== 'number') continue;
+        const key = `pirate:${id}`;
+        const isNew = lastVolley[key] === undefined ? !firstPirateShots : v.n > lastVolley[key];
+        lastVolley[key] = v.n;
+        if (isNew && !iAmHost() && now() - (v.t || 0) < 2500) addVolley(key, v);
+      }
+      firstPirateShots = false;
+    }, () => {}));
     // everyone's cannon volleys
     let firstShots = true;
     stops.push(api.onValue(api.ref(db, 'sea/shots'), (snap) => {
@@ -462,6 +502,8 @@ function mountGame(el, ctx, leave) {
       a: Math.round(me.a * 100) / 100,
       lvl: me.lvl,
       hp: me.hp,
+      vw: Math.round(box.clientWidth / 2),   // half the view, so pirates know when you can see them
+      vh: Math.round(box.clientHeight / 2),
       t: net.api.serverTimestamp(),
     }).catch(() => {});
   }
@@ -470,7 +512,7 @@ function mountGame(el, ctx, leave) {
   // Where each cannonball of a volley starts and which way it flies. Everyone
   // works this out the same way from { x, y, a, lvl, n }.
   function volleyBalls(owner, v) {
-    const spec = CANNONS[v.lvl];
+    const spec = CANNONS[v.cl || v.lvl];   // cl: which level's cannons (pirates)
     if (!spec) return [];
     const length = hullLength(v.lvl);
     const half = beam(v.lvl) / 2;
@@ -542,6 +584,19 @@ function mountGame(el, ctx, leave) {
         if (performance.now() > me.safeUntil) takeDamage(b.damage);
         continue;
       }
+      // hit a pirate? (my cannonballs: I take the damage off it)
+      if (!b.owner.startsWith('pirate:')) {
+        let hitPirate = null;
+        for (const pr of pirates.values()) {
+          if (!pr.sunk && hits(b.x, b.y, pr.x, pr.y, pr.a, pr.lvl, b.radius)) { hitPirate = pr; break; }
+        }
+        if (hitPirate) {
+          b.done = true;
+          effects.push({ kind: 'hit', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' });
+          if (b.owner === ctx.profile.uid) damagePirate(hitPirate, b.damage);
+          continue;
+        }
+      }
       // hit another ship? (just the explosion; their computer takes the damage)
       let hitOther = false;
       for (const [uid, o] of others) {
@@ -576,15 +631,284 @@ function mountGame(el, ctx, leave) {
     setTimeout(() => { if (running) el.querySelector('#seaSunk').hidden = false; }, 1400);
   }
 
+  // ============================================================
+  // Pirates
+  // ============================================================
+  // pirates: id -> { id, lvl, x, y, a, tx, ty, ta, hp, mhp, st: 'w' wander / 'c' chase,
+  //                  target, born, reload, wander, sunk }
+  const pirates = new Map();
+  let pirateClock = 0;          // seconds until the next pirate may appear
+  let lastPirateSend = 0;
+  let pirateVolleys = 0;
+  let wasHost = false;
+
+  // The host: the player at sea with the first user id (alone: you)
+  function iAmHost() {
+    if (!net) return true;
+    if (!connected) return false;
+    for (const uid of others.keys()) if (uid < ctx.profile.uid) return false;
+    return true;
+  }
+
+  // Players the pirates can see (and who can see them)
+  function sailors() {
+    const list = [];
+    if (!me.dead) list.push({ uid: ctx.profile.uid, x: me.x, y: me.y, vw: box.clientWidth / 2, vh: box.clientHeight / 2 });
+    for (const [uid, o] of others) list.push({ uid, x: o.x, y: o.y, vw: o.vw || VIEW_DEFAULT.vw, vh: o.vh || VIEW_DEFAULT.vh });
+    return list;
+  }
+  // Is this pirate on that player's screen?
+  const inView = (pr, s) => Math.abs(pr.x - s.x) < s.vw + 30 && Math.abs(pr.y - s.y) < s.vh + 30;
+
+  // From the database (everyone but the host shows these)
+  function readPirates(all) {
+    const host = iAmHost();
+    for (const [id, d] of Object.entries(all)) {
+      if (!d || typeof d.x !== 'number') continue;
+      let pr = pirates.get(id);
+      if (!pr) {
+        pr = { id, lvl: d.lvl, x: d.x, y: d.y, a: d.a, tx: d.x, ty: d.y, ta: d.a, hp: d.hp, mhp: d.mhp || MAX_HP[d.lvl], st: d.st || 'w', born: performance.now(), reload: 0, wander: d.a };
+        pirates.set(id, pr);
+      }
+      if (!host) Object.assign(pr, { tx: d.x, ty: d.y, ta: d.a, st: d.st || 'w', lvl: d.lvl });
+      if (typeof d.hp === 'number') pr.hp = Math.min(pr.hp, d.hp);   // damage only ever goes one way
+      if (pr.hp <= 0 && !pr.sunk) sinkPirate(pr);
+    }
+    // gone from the database: gone here too (unless it's sinking)
+    for (const [id, pr] of pirates) if (!all[id] && !pr.sunk && !host) pirates.delete(id);
+  }
+
+  function sinkPirate(pr) {
+    pr.sunk = performance.now();
+    effects.push({ kind: 'sinking', x: pr.x, y: pr.y, a: pr.a, lvl: pr.lvl, pirate: true, born: performance.now() });
+    setTimeout(() => {
+      pirates.delete(pr.id);
+      if (iAmHost() && net) {
+        net.api.remove(net.api.ref(net.db, `sea/pirates/${pr.id}`)).catch(() => {});
+        net.api.remove(net.api.ref(net.db, `sea/pirateShots/${pr.id}`)).catch(() => {});
+      }
+    }, 1500);
+  }
+
+  // My cannonball hit a pirate: take the damage off (a transaction, so two
+  // players hitting at once both count), and whoever sinks it gets the reward
+  function damagePirate(pr, damage) {
+    if (pr.sunk) return;
+    if (!net) {
+      pr.hp -= damage;
+      if (pr.hp <= 0) { sinkPirate(pr); rewardFor(pr); }
+      return;
+    }
+    pr.hp -= damage;   // shown right away; the database has the final say
+    net.api.runTransaction(net.api.ref(net.db, `sea/pirates/${pr.id}/hp`), (cur) => {
+      if (typeof cur !== 'number' || cur <= 0) return undefined;   // already sunk (or gone)
+      return cur - damage;
+    }).then((result) => {
+      if (result.committed && result.snapshot.val() <= 0) rewardFor(pr);
+    }).catch(() => {});
+  }
+  function rewardFor(pr) {
+    const n = PIRATE_REWARD[pr.lvl] || 10;
+    gain(n);
+    const banner = el.querySelector('#seaLevelUp');
+    if (!banner.classList.contains('show') || banner.textContent.startsWith('+')) {
+      banner.textContent = `Pirate sunk! +${n}`;
+      banner.classList.remove('show');
+      void banner.offsetWidth;
+      banner.classList.add('show');
+    }
+  }
+
+  // ----- the host moves every pirate -----
+  function spawnPirate() {
+    const r = Math.random();
+    const lvl = r < PIRATE_CHANCE[0] ? 2 : r < PIRATE_CHANCE[0] + PIRATE_CHANCE[1] ? 3 : 5;
+    // somewhere along the fog, pointing in toward the middle-ish
+    const side = Math.floor(Math.random() * 4);
+    const along = EDGE + FOG + Math.random() * (WORLD - 2 * (EDGE + FOG));
+    const inset = EDGE + 30;
+    const x = side === 0 ? inset : side === 1 ? WORLD - inset : along;
+    const y = side === 2 ? inset : side === 3 ? WORLD - inset : along;
+    if (onIsland(x, y, 100)) return;
+    const goal = { x: WORLD * (0.25 + Math.random() * 0.5), y: WORLD * (0.25 + Math.random() * 0.5) };
+    const a = Math.atan2(goal.y - y, goal.x - x);
+    const id = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+    const pr = { id, lvl, x, y, a, tx: x, ty: y, ta: a, hp: MAX_HP[lvl], mhp: MAX_HP[lvl], st: 'w', born: performance.now(), reload: 1.5, wander: a, speed: 0 };
+    pirates.set(id, pr);
+    if (net) {
+      net.api.set(net.api.ref(net.db, `sea/pirates/${id}`), { x: Math.round(x), y: Math.round(y), a: Math.round(a * 100) / 100, lvl, st: 'w', hp: pr.hp, mhp: pr.mhp, t: net.api.serverTimestamp() }).catch(() => {});
+    }
+  }
+
+  // Which way to steer to miss the islands: look ahead, and if there's land,
+  // try turning a bit more each way until the way is clear
+  function clearHeading(pr, want) {
+    const look = 120 + hullLength(pr.lvl);
+    const pad = beam(pr.lvl) + 20;
+    const clear = (ang) => {
+      for (const d of [look * 0.5, look]) {
+        if (onIsland(pr.x + Math.cos(ang) * d, pr.y + Math.sin(ang) * d, pad)) return false;
+      }
+      return true;
+    };
+    if (clear(want)) return want;
+    for (let k = 1; k <= 8; k++) {
+      for (const sgn of [1, -1]) {
+        const ang = want + sgn * k * 0.3;
+        if (clear(ang)) return ang;
+      }
+    }
+    return want + Math.PI;   // boxed in: turn around
+  }
+
+  function hostPirates(dt) {
+    // a newly elected host carries on with the pirates already at sea
+    if (!wasHost) {
+      wasHost = true;
+      for (const pr of pirates.values()) { pr.x = pr.tx; pr.y = pr.ty; pr.a = pr.ta; pr.speed = pr.speed || 0; pr.wander = pr.a; }
+    }
+    // new pirates now and then
+    pirateClock -= dt;
+    const live = [...pirates.values()].filter((p) => !p.sunk).length;
+    if (pirateClock <= 0) {
+      pirateClock = 5 + Math.random() * 7;
+      if (live < MAX_PIRATES) spawnPirate();
+    }
+    const people = sailors();
+    for (const pr of pirates.values()) {
+      if (pr.sunk) continue;
+      const maxSpeed = maxSpeedOf(pr.lvl) * 0.8;
+      const turnRate = turnRateOf(pr.lvl) * 0.9;
+      // who can see it? (the nearest of them is its target)
+      let target = null;
+      let best = Infinity;
+      for (const sp of people) {
+        if (!inView(pr, sp)) continue;
+        const d = Math.hypot(sp.x - pr.x, sp.y - pr.y);
+        if (d < best) { best = d; target = sp; }
+      }
+      let want = pr.a;
+      let speed = maxSpeed * 0.6;
+      const cannon = CANNONS[PIRATE_CANNONS[pr.lvl]];
+      const reach = (cannon.high ? BALL.high.range : BALL.low.range) * 0.85;
+      if (target) {
+        pr.st = 'c';
+        pr.target = target.uid;
+        const toward = Math.atan2(target.y - pr.y, target.x - pr.x);
+        if (best > reach) {
+          want = toward;                     // close in
+          speed = maxSpeed;
+        } else {
+          // side-on to the player, whichever side is quicker to turn to
+          const left = toward - Math.PI / 2;
+          const right = toward + Math.PI / 2;
+          const diff = (x) => Math.abs(Math.atan2(Math.sin(x - pr.a), Math.cos(x - pr.a)));
+          want = diff(left) < diff(right) ? left : right;
+          speed = maxSpeed * 0.45;
+          // fire when the player is off one side and within range
+          const side = Math.abs(Math.sin(toward - pr.a));
+          const range = cannon.high ? BALL.high.range : BALL.low.range;
+          if (pr.reload <= 0 && side > 0.85 && best < range * 0.95) {
+            pr.reload = cannon.reload;
+            pirateFire(pr);
+          }
+        }
+      } else {
+        // wandering: drift around, then leave through the fog
+        if (pr.st === 'c') { pr.st = 'w'; pr.wander = pr.a; }
+        pr.target = null;
+        pr.wander += (Math.random() - 0.5) * 0.6 * dt;
+        want = pr.wander;
+        const age = (performance.now() - pr.born) / 1000;
+        const d = Math.min(pr.x, pr.y, WORLD - pr.x, WORLD - pr.y);
+        if (age > 12 && d < EDGE + 60) { removePirate(pr); continue; }
+      }
+      if (pr.reload > 0) pr.reload -= dt;   // the cannons reload all the time
+      want = clearHeading(pr, want);
+      if (!target) pr.wander = want;
+      let diff = Math.atan2(Math.sin(want - pr.a), Math.cos(want - pr.a));
+      pr.a += Math.max(-1, Math.min(1, diff * 3)) * turnRate * dt;
+      pr.speed = (pr.speed || 0) + Math.max(-200 * dt, Math.min(160 * dt, speed - (pr.speed || 0)));
+      let nx = pr.x + Math.cos(pr.a) * pr.speed * dt;
+      let ny = pr.y + Math.sin(pr.a) * pr.speed * dt;
+      for (const isl of ISLAND_LIST) {
+        const ang = Math.atan2(ny - isl.y, nx - isl.x);
+        const limit = islandRadiusAt(isl, ang) + beam(pr.lvl) * 0.55;
+        if (Math.hypot(nx - isl.x, ny - isl.y) < limit) { nx = isl.x + Math.cos(ang) * limit; ny = isl.y + Math.sin(ang) * limit; }
+      }
+      pr.x = Math.max(EDGE, Math.min(WORLD - EDGE, nx));
+      pr.y = Math.max(EDGE, Math.min(WORLD - EDGE, ny));
+      pr.tx = pr.x; pr.ty = pr.y; pr.ta = pr.a;
+    }
+    // tell everyone where they are (one update for all of them)
+    const t = performance.now();
+    if (net && t - lastPirateSend > PIRATE_SEND_EVERY) {
+      lastPirateSend = t;
+      const changes = {};
+      for (const pr of pirates.values()) {
+        if (pr.sunk) continue;
+        changes[`${pr.id}/x`] = Math.round(pr.x);
+        changes[`${pr.id}/y`] = Math.round(pr.y);
+        changes[`${pr.id}/a`] = Math.round(pr.a * 100) / 100;
+        changes[`${pr.id}/st`] = pr.st;
+        changes[`${pr.id}/t`] = net.api.serverTimestamp();
+      }
+      if (Object.keys(changes).length) net.api.update(net.api.ref(net.db, 'sea/pirates'), changes).catch(() => {});
+    }
+  }
+
+  function removePirate(pr) {
+    pirates.delete(pr.id);
+    if (net) {
+      net.api.remove(net.api.ref(net.db, `sea/pirates/${pr.id}`)).catch(() => {});
+      net.api.remove(net.api.ref(net.db, `sea/pirateShots/${pr.id}`)).catch(() => {});
+    }
+  }
+
+  function pirateFire(pr) {
+    pirateVolleys += 1;
+    const v = { n: Date.now() % 1e9 + pirateVolleys, x: Math.round(pr.x), y: Math.round(pr.y), a: Math.round(pr.a * 1000) / 1000, lvl: pr.lvl, cl: PIRATE_CANNONS[pr.lvl], t: now() };
+    addVolley(`pirate:${pr.id}`, v);
+    if (net) net.api.set(net.api.ref(net.db, `sea/pirateShots/${pr.id}`), { ...v, t: net.api.serverTimestamp() }).catch(() => {});
+  }
+
+  // ----- everyone: glide pirates moved by someone else's computer -----
+  function glidePirates(dt) {
+    const k = Math.min(1, dt * 6);
+    for (const pr of pirates.values()) {
+      if (pr.sunk) continue;
+      pr.x += (pr.tx - pr.x) * k;
+      pr.y += (pr.ty - pr.y) * k;
+      pr.a += Math.atan2(Math.sin(pr.ta - pr.a), Math.cos(pr.ta - pr.a)) * k;
+    }
+  }
+
+  function stepPirates(dt) {
+    if (iAmHost()) hostPirates(dt);
+    else { wasHost = false; glidePirates(dt); }
+  }
+
   // ----- collecting -----
   function collect(slot, gen) {
     const key = `${slot}:${gen}`;
     if (claiming.has(key)) return;
     claiming.add(key);
-    const award = () => {
-      me.count += 1;
+    const award = () => gain(1);
+    // Count it straight away, then tell everyone else it's gone. (Waiting for
+    // the database to answer first meant nothing counted when it was slow.)
+    taken[slot] = { g: gen, uid: ctx.profile.uid };
+    award();
+    if (net) {
+      net.api.set(net.api.ref(net.db, `sea/taken/${slot}`), { g: gen, uid: ctx.profile.uid }).catch(() => {});
+    }
+  }
+
+  // Adds Barnaqules (1 for picking one up, more for sinking a pirate)
+  function gain(n) {
+    {
+      me.count += n;
       const lvl = levelFor(me.count);
-      popped.push({ x: me.x, y: me.y - 20, born: performance.now(), text: '+1', color: '#ffe08a' });
+      popped.push({ x: me.x, y: me.y - 20, born: performance.now(), text: `+${n}`, color: '#ffe08a', big: n > 1 });
       if (lvl !== me.lvl) {
         me.hp = Math.max(1, Math.min(MAX_HP[lvl], me.hp + MAX_HP[lvl] - MAX_HP[me.lvl]));   // a bigger ship: more health
         me.lvl = lvl;
@@ -597,13 +921,6 @@ function mountGame(el, ctx, leave) {
       }
       updateHud();
       saveBest();
-    };
-    // Count it straight away, then tell everyone else it's gone. (Waiting for
-    // the database to answer first meant nothing counted when it was slow.)
-    taken[slot] = { g: gen, uid: ctx.profile.uid };
-    award();
-    if (net) {
-      net.api.set(net.api.ref(net.db, `sea/taken/${slot}`), { g: gen, uid: ctx.profile.uid }).catch(() => {});
     }
   }
 
@@ -657,6 +974,7 @@ function mountGame(el, ctx, leave) {
   // ----- moving -----
   function step(dt) {
     life.update(dt, me, box.clientWidth, box.clientHeight);
+    stepPirates(dt);
     updateBalls();
     if (me.reload > 0) { me.reload = Math.max(0, me.reload - dt); drawCannonMeter(); }
     if (me.dead) { glideOthers(dt); return; }
@@ -895,8 +1213,8 @@ function mountGame(el, ctx, leave) {
     g.restore();
   }
 
-  function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false) {
-    const img = shipImages[lvl];
+  function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false, pirate = false, maxHp = null) {
+    const img = pirate ? pirateImages[lvl] : shipImages[lvl];
     const length = hullLength(lvl);
     const scale = SHIP_SCALE[lvl];
     g.save();
@@ -930,14 +1248,14 @@ function mountGame(el, ctx, leave) {
     g.textAlign = 'center';
     g.lineWidth = 4;
     g.strokeStyle = 'rgba(10,30,45,0.75)';
-    g.fillStyle = mine ? '#ffe08a' : '#ffffff';
+    g.fillStyle = pirate ? '#ff6b5e' : mine ? '#ffe08a' : '#ffffff';
     // below the ship, whichever way it's pointing (and below any wings)
     const ny = Math.abs(Math.sin(a)) * length * 0.5 + Math.abs(Math.cos(a)) * 190 * scale + 14;
     g.strokeText(name, 0, ny);
     g.fillText(name, 0, ny);
     // health bar under the name
     if (hp !== null && hp !== undefined) {
-      const max = MAX_HP[lvl];
+      const max = maxHp || MAX_HP[lvl];
       const bw = 34 + lvl * 7;
       const frac = Math.max(0, Math.min(1, hp / max));
       g.fillStyle = 'rgba(10,30,45,0.7)';
@@ -1079,7 +1397,7 @@ function mountGame(el, ctx, leave) {
         g.save();
         g.translate(x, y);
         g.scale(1 - p * 0.4, 1 - p * 0.4);
-        drawShip(0, 0, e.a + p * 0.6, e.lvl, '', false, time, 0);
+        drawShip(0, 0, e.a + p * 0.6, e.lvl, '', false, time, 0, null, false, Boolean(e.pirate));
         g.restore();
         g.globalAlpha = 1;
         g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - p)})`;
@@ -1184,6 +1502,14 @@ function mountGame(el, ctx, leave) {
     const s = mini.width / WORLD;
     mg.clearRect(0, 0, mini.width, mini.height);
     mg.drawImage(islandMap, 0, 0);
+    // pirates: red dots
+    mg.fillStyle = '#ff4a3d';
+    for (const pr of pirates.values()) {
+      if (pr.sunk) continue;
+      mg.beginPath();
+      mg.arc(pr.x * s, pr.y * s, 2.6, 0, Math.PI * 2);
+      mg.fill();
+    }
     mg.fillStyle = '#ffffff';
     for (const o of others.values()) {
       mg.beginPath();
@@ -1232,6 +1558,13 @@ function mountGame(el, ctx, leave) {
       drawBarnaqule(sx, sy, b.spin, b.kind, time);
       g.globalAlpha = 1;
     }
+    for (const pr of pirates.values()) {
+      if (pr.sunk) continue;
+      const sx = pr.x - cam.x + w / 2;
+      const sy = pr.y - cam.y + h / 2;
+      if (sx < -250 || sy < -250 || sx > w + 250 || sy > h + 250) continue;
+      drawShip(sx, sy, pr.a, pr.lvl, pr.st === 'c' ? 'Pirate!' : 'Pirate', false, time, 1, Math.max(0, pr.hp), false, true, pr.mhp);
+    }
     for (const o of others.values()) {
       const moving = Math.min(1, Math.hypot(o.tx - o.x, o.ty - o.y) / 6 + (o.movedAt && performance.now() - o.movedAt < 400 ? 1 : 0));
       drawShip(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.a, o.lvl, o.name, false, time, moving, typeof o.hp === 'number' ? o.hp : MAX_HP[o.lvl]);
@@ -1252,7 +1585,7 @@ function mountGame(el, ctx, leave) {
       const age = (performance.now() - p.born) / 900;
       if (age >= 1) { popped.splice(i, 1); continue; }
       g.globalAlpha = 1 - age;
-      g.font = '800 20px Inter, system-ui, sans-serif';
+      g.font = `800 ${p.big ? 30 : 20}px Inter, system-ui, sans-serif`;
       g.textAlign = 'center';
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(10,30,45,0.7)';
@@ -1283,7 +1616,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
 
   return () => {
     running = false;
@@ -1295,6 +1628,8 @@ function mountGame(el, ctx, leave) {
     document.body.classList.remove('sea-mode');
     stops.forEach((stop) => { try { stop(); } catch (e) { /* ignore */ } });
     if (net) {
+      // the last one out takes the pirates away (nobody is left to move them)
+      if (iAmHost() && others.size === 0) net.api.remove(net.api.ref(net.db, 'sea/pirates')).catch(() => {});
       net.api.remove(net.myRef).catch(() => {});
       net.api.remove(net.api.ref(net.db, `sea/shots/${ctx.profile.uid}`)).catch(() => {});
       net.api.onDisconnect(net.myRef).cancel().catch(() => {});
