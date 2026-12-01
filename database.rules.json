@@ -29,14 +29,23 @@
           ".validate": "newData.hasChildren(['n', 'x', 'y', 'a', 'lvl', 't']) && newData.child('n').isNumber() && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && newData.child('lvl').isNumber() && newData.child('lvl').val() >= 3 && newData.child('lvl').val() <= 7 && newData.child('t').val() <= now"
         }
       },
-      "pirates": {
+      "host": {
+        ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+        ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+        ".validate": "!newData.exists() || (newData.hasChildren(['uid', 't']) && newData.child('uid').val() == auth.uid && newData.child('t').isNumber())"
+      },
+      "piratePos": {
+        ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+        ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
+        "$id": {
+          ".validate": "newData.hasChildren(['x', 'y', 'a', 'lvl']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && (newData.child('lvl').val() == 3 || newData.child('lvl').val() == 4 || newData.child('lvl').val() == 5)"
+        }
+      },
+      "pirateHp": {
         ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
         "$id": {
           ".write": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().endsWith('@bsd405.org')",
-          ".validate": "newData.hasChildren(['x', 'y', 'a', 'lvl', 'hp']) && newData.child('x').isNumber() && newData.child('y').isNumber() && newData.child('a').isNumber() && (newData.child('lvl').val() == 3 || newData.child('lvl').val() == 4 || newData.child('lvl').val() == 5)",
-          "hp": {
-            ".validate": "newData.isNumber() && (!data.exists() || newData.val() <= data.val())"
-          }
+          ".validate": "newData.isNumber() && newData.val() <= 20 && (!data.exists() || newData.val() <= data.val())"
         }
       },
       "pirateShots": {

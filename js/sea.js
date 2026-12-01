@@ -15,13 +15,16 @@
 //   sea/taken/{slot}    { g, uid }                  who got each Barnaqule
 //   sea/best/{uid}      { name, best, lvl }         high scores
 //   sea/shots/{uid}     { n, x, y, a, lvl, t }      your latest cannon volley
-//   sea/pirates/{id}    { x, y, a, lvl, st, hp, t } pirate ships (see below)
+//   sea/host            { uid, t }                  whose computer moves the pirates
+//   sea/piratePos       { id: { x, y, a, lvl, st } } every pirate, rewritten by the host 5 times a second
+//   sea/pirateHp/{id}   number                      a pirate's health (only ever goes down)
 //   sea/pirateShots/{id} { n, x, y, a, lvl, cl, t } a pirate's latest volley
 //
-// Pirates are computer-controlled ships. One player's computer (the "host":
-// whoever is at sea with the first user id) moves them for everyone; if the
-// host leaves, the next player takes over where they left off. Whoever's
-// cannonball sinks a pirate gets its Barnaqules.
+// Pirates are computer-controlled ships. One player's computer, the "host",
+// moves them for everyone. The host is chosen through sea/host: whoever
+// holds it renews it every 2 seconds; if they stop (they left, or their tab
+// is hidden), the next player takes it over and carries on with the same
+// pirates. Whoever's cannonball sinks a pirate gets its Barnaqules.
 //
 // Cannons (level 3 and up): press Space. Each player's own computer works
 // out whether a cannonball hit their ship and takes the damage.
@@ -417,7 +420,7 @@ function mountGame(el, ctx, leave) {
     stops.push(api.onValue(api.ref(db, '.info/connected'), (s) => {
       const was = connected;
       connected = Boolean(s.val());
-      if (connected && !was) { sendPosition(true); sendBest(); }
+      if (connected && !was) { sendPosition(true); sendBest(); claimHost(); }
       showStatus();
     }));
     setTimeout(() => { if (!connected) showStatus(); }, 6000);
@@ -442,7 +445,9 @@ function mountGame(el, ctx, leave) {
     }, () => goSolo()));
     stops.push(api.onValue(api.ref(db, 'sea/taken'), (snap) => { taken = snap.val() || {}; }, () => {}));
     // pirates (moved by the host) and their volleys
-    stops.push(api.onValue(api.ref(db, 'sea/pirates'), (snap) => readPirates(snap.val() || {}), () => {}));
+    stops.push(api.onValue(api.ref(db, 'sea/host'), (snap) => { hostLease = snap.val(); }, () => {}));
+    stops.push(api.onValue(api.ref(db, 'sea/pirateHp'), (snap) => readPirateHp(snap.val() || {}), () => {}));
+    stops.push(api.onValue(api.ref(db, 'sea/piratePos'), (snap) => { lastPiratePos = snap.val() || {}; readPiratePos(lastPiratePos); }, () => {}));
     let firstPirateShots = true;
     stops.push(api.onValue(api.ref(db, 'sea/pirateShots'), (snap) => {
       for (const [id, v] of Object.entries(snap.val() || {})) {
@@ -485,6 +490,7 @@ function mountGame(el, ctx, leave) {
       return;
     }
     status.classList.remove('solo');
+    if (pirateTrouble) { status.textContent = pirateTrouble; status.classList.add('solo'); return; }
     const n = others.size;
     status.textContent = n ? `${n} other ship${n === 1 ? '' : 's'} at sea` : 'No other ships at sea right now';
   }
@@ -641,13 +647,42 @@ function mountGame(el, ctx, leave) {
   let pirateVolleys = 0;
   let wasHost = false;
 
-  // The host: the player at sea with the first user id (alone: you)
+  // ----- Who is the host? -----
+  let hostLease = null;           // { uid, t } from sea/host
+  const LEASE_MS = 6000;          // a host that hasn't renewed for this long has gone
   function iAmHost() {
-    if (!net) return true;
+    if (!net) return true;        // alone (no database): your computer runs them
     if (!connected) return false;
-    for (const uid of others.keys()) if (uid < ctx.profile.uid) return false;
-    return true;
+    return Boolean(hostLease && hostLease.uid === ctx.profile.uid && now() - hostLease.t < LEASE_MS);
   }
+  // Every 2 seconds: renew the lease if it's mine, or take it if nobody holds it
+  function claimHost() {
+    if (!net || !connected || me.dead || document.hidden) return;
+    net.api.runTransaction(net.api.ref(net.db, 'sea/host'), (cur) => {
+      const t = now();
+      if (cur && cur.uid !== ctx.profile.uid && typeof cur.t === 'number' && t - cur.t < LEASE_MS) return undefined;   // someone else has it
+      return { uid: ctx.profile.uid, t };
+    }).then((r) => { if (r.committed) hostLease = r.snapshot.val(); }).catch(() => {});
+  }
+  const leaseTimer = setInterval(claimHost, 2000);
+  // A hidden tab can't move pirates smoothly, so it hands them over
+  const onHidden = () => {
+    if (document.hidden && net && iAmHost()) {
+      net.api.remove(net.api.ref(net.db, 'sea/host')).catch(() => {});
+      hostLease = null;
+    }
+  };
+  document.addEventListener('visibilitychange', onHidden);
+
+  // Shown in the status bar if the database refuses pirate updates
+  let pirateTrouble = '';
+  const pirateFail = (e) => {
+    if (!pirateTrouble) {
+      pirateTrouble = 'Pirates can\'t be shared: publish the new database.rules.json';
+      console.warn('Barnaqule: the database refused a pirate update.', e && e.message);
+      showStatus();
+    }
+  };
 
   // Players the pirates can see (and who can see them)
   function sailors() {
@@ -659,22 +694,41 @@ function mountGame(el, ctx, leave) {
   // Is this pirate on that player's screen?
   const inView = (pr, s) => Math.abs(pr.x - s.x) < s.vw + 30 && Math.abs(pr.y - s.y) < s.vh + 30;
 
-  // From the database (everyone but the host shows these)
-  function readPirates(all) {
+  // ----- From the database -----
+  let pirateHp = {};   // id -> health, from sea/pirateHp
+  // Where the pirates are (everyone but the host follows these)
+  function readPiratePos(all) {
     const host = iAmHost();
     for (const [id, d] of Object.entries(all)) {
-      if (!d || typeof d.x !== 'number') continue;
+      if (!d || typeof d.x !== 'number' || !PIRATE_LEVELS.includes(d.lvl)) continue;
       let pr = pirates.get(id);
       if (!pr) {
-        pr = { id, lvl: d.lvl, x: d.x, y: d.y, a: d.a, tx: d.x, ty: d.y, ta: d.a, hp: d.hp, mhp: d.mhp || MAX_HP[d.lvl], st: d.st || 'w', born: performance.now(), reload: 0, wander: d.a };
+        if (host) continue;   // the host only keeps pirates it's moving (it might have just removed this one)
+        pr = { id, lvl: d.lvl, x: d.x, y: d.y, a: d.a, tx: d.x, ty: d.y, ta: d.a, hp: MAX_HP[d.lvl], mhp: MAX_HP[d.lvl], st: d.st || 'w', born: performance.now(), reload: 1, wander: d.a, speed: 0 };
         pirates.set(id, pr);
       }
       if (!host) Object.assign(pr, { tx: d.x, ty: d.y, ta: d.a, st: d.st || 'w', lvl: d.lvl });
-      if (typeof d.hp === 'number') pr.hp = Math.min(pr.hp, d.hp);   // damage only ever goes one way
+      if (typeof pirateHp[id] === 'number') pr.hp = Math.min(pr.hp, pirateHp[id]);
       if (pr.hp <= 0 && !pr.sunk) sinkPirate(pr);
     }
-    // gone from the database: gone here too (unless it's sinking)
-    for (const [id, pr] of pirates) if (!all[id] && !pr.sunk && !host) pirates.delete(id);
+    // not in the list any more: gone (unless it's sinking)
+    if (!host) for (const [id, pr] of pirates) if (!all[id] && !pr.sunk) pirates.delete(id);
+  }
+  // A newly chosen host takes over the pirates where they are
+  function adoptPirates(all) {
+    for (const [id, d] of Object.entries(all || {})) {
+      if (!d || typeof d.x !== 'number' || !PIRATE_LEVELS.includes(d.lvl) || pirates.has(id)) continue;
+      pirates.set(id, { id, lvl: d.lvl, x: d.x, y: d.y, a: d.a, tx: d.x, ty: d.y, ta: d.a, hp: typeof pirateHp[id] === 'number' ? pirateHp[id] : MAX_HP[d.lvl], mhp: MAX_HP[d.lvl], st: 'w', born: performance.now() - 20000, reload: 1, wander: d.a, speed: 0 });
+    }
+  }
+  let lastPiratePos = {};
+  // Health: whenever anyone's cannonball hits one
+  function readPirateHp(all) {
+    pirateHp = all;
+    for (const pr of pirates.values()) {
+      if (typeof all[pr.id] === 'number') pr.hp = Math.min(pr.hp, all[pr.id]);
+      if (pr.hp <= 0 && !pr.sunk) sinkPirate(pr);
+    }
   }
 
   function sinkPirate(pr) {
@@ -683,7 +737,7 @@ function mountGame(el, ctx, leave) {
     setTimeout(() => {
       pirates.delete(pr.id);
       if (iAmHost() && net) {
-        net.api.remove(net.api.ref(net.db, `sea/pirates/${pr.id}`)).catch(() => {});
+        net.api.remove(net.api.ref(net.db, `sea/pirateHp/${pr.id}`)).catch(() => {});
         net.api.remove(net.api.ref(net.db, `sea/pirateShots/${pr.id}`)).catch(() => {});
       }
     }, 1500);
@@ -699,12 +753,20 @@ function mountGame(el, ctx, leave) {
       return;
     }
     pr.hp -= damage;   // shown right away; the database has the final say
-    net.api.runTransaction(net.api.ref(net.db, `sea/pirates/${pr.id}/hp`), (cur) => {
-      if (typeof cur !== 'number' || cur <= 0) return undefined;   // already sunk (or gone)
-      return cur - damage;
+    net.api.runTransaction(net.api.ref(net.db, `sea/pirateHp/${pr.id}`), (cur) => {
+      // (the database may not have it yet: start from its full health)
+      const hp = typeof cur === 'number' ? cur : (pirateHp[pr.id] ?? pr.mhp);
+      if (hp <= 0) return undefined;   // already sunk
+      return hp - damage;
     }).then((result) => {
-      if (result.committed && result.snapshot.val() <= 0) rewardFor(pr);
-    }).catch(() => {});
+      if (result.committed && result.snapshot.val() <= 0) {
+        rewardFor(pr);
+        if (!pr.sunk) sinkPirate(pr);
+      }
+    }).catch((e) => {
+      pirateFail(e);
+      if (pr.hp <= 0 && !pr.sunk) { sinkPirate(pr); rewardFor(pr); }   // can't share it: sink it here at least
+    });
   }
   function rewardFor(pr) {
     const n = PIRATE_REWARD[pr.lvl] || 10;
@@ -734,9 +796,7 @@ function mountGame(el, ctx, leave) {
     const id = `p${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
     const pr = { id, lvl, x, y, a, tx: x, ty: y, ta: a, hp: MAX_HP[lvl], mhp: MAX_HP[lvl], st: 'w', born: performance.now(), reload: 1.5, wander: a, speed: 0 };
     pirates.set(id, pr);
-    if (net) {
-      net.api.set(net.api.ref(net.db, `sea/pirates/${id}`), { x: Math.round(x), y: Math.round(y), a: Math.round(a * 100) / 100, lvl, st: 'w', hp: pr.hp, mhp: pr.mhp, t: net.api.serverTimestamp() }).catch(() => {});
-    }
+    if (net) net.api.set(net.api.ref(net.db, `sea/pirateHp/${id}`), pr.hp).catch(pirateFail);
   }
 
   // Which way to steer to miss the islands: look ahead, and if there's land,
@@ -771,6 +831,7 @@ function mountGame(el, ctx, leave) {
     // a newly elected host carries on with the pirates already at sea
     if (!wasHost) {
       wasHost = true;
+      adoptPirates(lastPiratePos);
       for (const pr of pirates.values()) { pr.x = pr.tx; pr.y = pr.ty; pr.a = pr.ta; pr.speed = pr.speed || 0; pr.wander = pr.a; }
     }
     // new pirates now and then
@@ -872,25 +933,22 @@ function mountGame(el, ctx, leave) {
     }
     // tell everyone where they are (one update for all of them)
     const t = performance.now();
+    // The whole list in one go: a pirate that's gone is simply not in it
     if (net && t - lastPirateSend > PIRATE_SEND_EVERY) {
       lastPirateSend = t;
-      const changes = {};
+      const list = {};
       for (const pr of pirates.values()) {
         if (pr.sunk) continue;
-        changes[`${pr.id}/x`] = Math.round(pr.x);
-        changes[`${pr.id}/y`] = Math.round(pr.y);
-        changes[`${pr.id}/a`] = Math.round(pr.a * 100) / 100;
-        changes[`${pr.id}/st`] = pr.st;
-        changes[`${pr.id}/t`] = net.api.serverTimestamp();
+        list[pr.id] = { x: Math.round(pr.x), y: Math.round(pr.y), a: Math.round(pr.a * 100) / 100, lvl: pr.lvl, st: pr.st };
       }
-      if (Object.keys(changes).length) net.api.update(net.api.ref(net.db, 'sea/pirates'), changes).catch(() => {});
+      net.api.set(net.api.ref(net.db, 'sea/piratePos'), list).catch(pirateFail);
     }
   }
 
   function removePirate(pr) {
     pirates.delete(pr.id);
     if (net) {
-      net.api.remove(net.api.ref(net.db, `sea/pirates/${pr.id}`)).catch(() => {});
+      net.api.remove(net.api.ref(net.db, `sea/pirateHp/${pr.id}`)).catch(() => {});
       net.api.remove(net.api.ref(net.db, `sea/pirateShots/${pr.id}`)).catch(() => {});
     }
   }
@@ -1651,6 +1709,8 @@ function mountGame(el, ctx, leave) {
   return () => {
     running = false;
     cancelAnimationFrame(frame);
+    clearInterval(leaseTimer);
+    document.removeEventListener('visibilitychange', onHidden);
     resize.disconnect();
     window.removeEventListener('keydown', keyDown);
     window.removeEventListener('keyup', keyUp);
@@ -1659,7 +1719,10 @@ function mountGame(el, ctx, leave) {
     stops.forEach((stop) => { try { stop(); } catch (e) { /* ignore */ } });
     if (net) {
       // the last one out takes the pirates away (nobody is left to move them)
-      if (iAmHost() && others.size === 0) net.api.remove(net.api.ref(net.db, 'sea/pirates')).catch(() => {});
+      if (iAmHost() && others.size === 0) {
+        for (const path of ['sea/piratePos', 'sea/pirateHp', 'sea/pirateShots']) net.api.remove(net.api.ref(net.db, path)).catch(() => {});
+      }
+      if (iAmHost()) net.api.remove(net.api.ref(net.db, 'sea/host')).catch(() => {});
       net.api.remove(net.myRef).catch(() => {});
       net.api.remove(net.api.ref(net.db, `sea/shots/${ctx.profile.uid}`)).catch(() => {});
       net.api.onDisconnect(net.myRef).cancel().catch(() => {});
