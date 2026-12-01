@@ -51,7 +51,8 @@ const SEND_EVERY = 120;          // ms between position updates
 
 // ---------- Speed: bigger ships are faster but turn more slowly ----------
 const maxSpeedOf = (lvl) => 160 + (lvl - 1) * 24;       // px per second
-const turnRateOf = (lvl) => 2.5 - (lvl - 1) * 0.2;      // radians per second
+const TURN_RATE = [0, 2.6, 2.15, 1.75, 1.4, 1.1, 0.88, 0.7];   // radians per second, by level
+const turnRateOf = (lvl) => TURN_RATE[lvl];
 
 // ---------- Cannons and health ----------
 // Per side of the ship: how many low- and high-powered cannons, and the
@@ -547,8 +548,13 @@ function mountGame(el, ctx, leave) {
         if (uid !== b.owner && hits(b.x, b.y, o.x, o.y, o.a, o.lvl, b.radius)) { hitOther = true; break; }
       }
       if (hitOther) { b.done = true; effects.push({ kind: 'hit', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' }); continue; }
-      if (onIsland(b.x, b.y, -10)) { b.done = true; effects.push({ kind: 'sand', x: b.x, y: b.y, born: performance.now() }); continue; }
-      if (dist >= b.range) { b.done = true; effects.push({ kind: 'splash', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' }); }
+      // Cannonballs fly over islands. Only where one comes down matters:
+      // on land, a grey impact; on water, a splash.
+      if (dist >= b.range) {
+        b.done = true;
+        const onLand = onIsland(b.x, b.y, 0);
+        effects.push({ kind: onLand ? 'impact' : 'splash', x: b.x, y: b.y, born: performance.now(), big: b.kind === 'high' });
+      }
     }
   }
   function takeDamage(damage) {
@@ -971,7 +977,7 @@ function mountGame(el, ctx, leave) {
       const age = (t - e.born) / 1000;
       const x = e.x - cam.x + w / 2;
       const y = e.y - cam.y + h / 2;
-      const life2 = e.kind === 'sinking' ? 2.2 : e.kind === 'smoke' ? 1.1 : 1;
+      const life2 = e.kind === 'sinking' ? 2.2 : e.kind === 'smoke' ? 1.1 : e.kind === 'impact' ? 4 : 1;
       if (age > life2) { effects.splice(i, 1); continue; }
       if (x < -150 || y < -150 || x > w + 150 || y > h + 150) continue;
       const p = age / life2;
@@ -1028,13 +1034,35 @@ function mountGame(el, ctx, leave) {
         g.beginPath();
         g.arc(x + p * 10, y - p * 14, (8 + p * 18) * big, 0, Math.PI * 2);
         g.fill();
-      } else if (e.kind === 'sand') {
-        g.fillStyle = `rgba(230, 207, 148, ${0.8 * (1 - p)})`;
-        for (let k = 0; k < 7; k++) {
-          const ang = k * 0.9 + e.x;
-          g.beginPath();
-          g.arc(x + Math.cos(ang) * p * 22, y + Math.sin(ang) * p * 22, 4 - p * 3, 0, Math.PI * 2);
-          g.fill();
+      } else if (e.kind === 'impact') {
+        // landing on an island: a dark scorch mark that slowly fades, grey
+        // dust billowing out, and bits of rock thrown up
+        const fade = Math.max(0, 1 - p);
+        g.fillStyle = `rgba(60, 58, 55, ${0.45 * fade})`;
+        g.beginPath();
+        g.ellipse(x, y, 9 * big, 7 * big, e.x % 3, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = `rgba(40, 38, 36, ${0.6 * fade})`;
+        g.beginPath();
+        g.arc(x, y, 3.5 * big, 0, Math.PI * 2);
+        g.fill();
+        const dust = Math.min(1, age / 1.2);       // the dust only lasts the first second or so
+        if (dust < 1) {
+          for (let k = 0; k < 7; k++) {
+            const ang = (k / 7) * Math.PI * 2 + e.y;
+            const d = (6 + dust * 26) * big;
+            g.fillStyle = `rgba(150, 148, 144, ${0.55 * (1 - dust)})`;
+            g.beginPath();
+            g.arc(x + Math.cos(ang) * d, y + Math.sin(ang) * d * 0.8 - dust * 6, (5 + dust * 9) * big, 0, Math.PI * 2);
+            g.fill();
+          }
+          for (let k = 0; k < 6; k++) {
+            const ang = k * 1.1 + e.x;
+            const d = dust * (18 + (k % 3) * 9) * big;
+            const up = Math.sin(dust * Math.PI) * 9;
+            g.fillStyle = `rgba(95, 92, 88, ${1 - dust})`;
+            g.fillRect(x + Math.cos(ang) * d - 1.5, y + Math.sin(ang) * d - up - 1.5, 3, 3);
+          }
         }
       } else if (e.kind === 'smoke') {
         // cannon smoke drifting off the side of the ship
@@ -1255,7 +1283,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
+  box.__sea = { me, others, balls, effects, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
 
   return () => {
     running = false;
