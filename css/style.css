@@ -1653,9 +1653,8 @@ body.sea-mode .main { padding: 0; overflow: hidden; }
 .sea-hud-row strong { font-size: 1.5rem; line-height: 1; color: #ffe08a; }
 .sea-hud-max { font-size: 0.8rem; opacity: 0.7; }
 .barnaqule-icon {
-  width: 18px; height: 18px; border-radius: 50%;
-  background: radial-gradient(circle at 50% 55%, #3a3530 0 22%, transparent 24%), radial-gradient(circle at 35% 35%, #f3efe6, #a49d90 70%);
-  box-shadow: 0 0 0 1.5px #6c665c;
+  width: 30px; height: 26px; margin: -4px -2px -4px -6px;
+  background: center / contain no-repeat;   /* the picture is set by sea.js */
 }
 .sea-hud-bar { margin-top: 8px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
 .sea-hud-bar span { display: block; height: 100%; width: 0; background: #ffd23f; transition: width 0.3s; }
@@ -1717,3 +1716,21 @@ body.sea-mode .main { padding: 0; overflow: hidden; }
 /* In the sea the page uses the whole middle, however wide it gets */
 body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 .sea-help strong.pirate-word { background: #2a1414; color: #ff6b5e; }
+
+/* Barnaqules you get: they pop up on your ship and fly to the counter */
+/* (a zero-size layer: one covering the whole sea blurred the HUD oddly) */
+.sea-flyers { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.sea-flyer { position: absolute; left: 0; top: 0; opacity: 0; filter: drop-shadow(0 3px 4px rgba(0, 20, 35, 0.4)); }
+.sea-flyer img { display: block; }
+.sea-flyer span {
+  position: absolute; left: 50%; top: -6px; transform: translateX(-50%);
+  font-size: 1.3rem; font-weight: 800; color: #ffe08a; white-space: nowrap;
+  text-shadow: 0 2px 0 #7a4b10, 0 0 6px rgba(0, 0, 0, 0.5);
+}
+#hudCount { display: inline-block; font-variant-numeric: tabular-nums; }
+#hudCount.bump { animation: sea-count-bump 0.35s ease-out; }
+@keyframes sea-count-bump {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35); color: #fff6c9; }
+  100% { transform: scale(1); }
+}

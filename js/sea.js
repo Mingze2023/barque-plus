@@ -4,8 +4,10 @@
 // The tab shows the high scores and an "Enter the Sea" button. In the sea you
 // are a ship seen from above; the camera follows you around a large ocean
 // with islands, walled in by fog. Collect the Barnaqules floating on the
-// water: every 5 raises your ship one level (7 levels, pictures in
-// game/ships/). Each voyage starts again at level 1.
+// water. Level 2 takes 5, and each level after needs 5 more than the last
+// (5, 10, 15, ...): 7 levels, pictures in game/ships/. Each voyage starts
+// again at level 1. Barnaqules you get pop up on your ship and fly to the
+// counter in the corner; the pictures are in barnaqules.js.
 //
 // Other players: Firebase Realtime Database (free, and made for fast
 // updates like ship positions). Firestore would use up its free daily
@@ -36,6 +38,7 @@
 import { esc } from './util.js';
 import { firebaseConfig, FIREBASE_VERSION } from './firebase-config.js';
 import { makeSeaLife } from './sea-life.js';
+import { BARNAQULE_KINDS, barnaquleSprites, barnaquleCluster } from './barnaqules.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -47,7 +50,7 @@ const ISLANDS = 16;
 const SEED = 405;                // change to get a different map
 const SLOTS = 110;               // Barnaqules floating at once (at most)
 const LIFETIME = 60000;          // each one drifts off after a minute, and a new one appears
-const PER_LEVEL = 10;            // Barnaqules per level
+const LEVEL_STEP = 5;            // level 2 takes 5 Barnaqules, level 3 then 10 more, level 4 15 more...
 const MAX_LEVEL = 7;
 // Ship sizes by level. SHIP_SCALE: screen pixels per picture unit (sets the
 // width). The pictures (game/ships/) are 460 units wide and VIEW_H tall; the
@@ -171,7 +174,7 @@ function barnaquleAt(slot, g) {
     const r = rng(hash(SEED, slot, g, tryN));
     const x = EDGE + 200 + r() * (WORLD - 2 * (EDGE + 200));
     const y = EDGE + 200 + r() * (WORLD - 2 * (EDGE + 200));
-    if (!onIsland(x, y, 60)) return { x, y, spin: r() * Math.PI * 2, kind: Math.floor(r() * 3) };
+    if (!onIsland(x, y, 60)) return { x, y, spin: r() * Math.PI * 2, kind: Math.floor(r() * BARNAQULE_KINDS) };
   }
   return null;
 }
@@ -196,7 +199,13 @@ function loadShipImages() {
     shipImages[lvl] = img;
   }
 }
-const levelFor = (count) => Math.min(MAX_LEVEL, 1 + Math.floor(count / PER_LEVEL));
+// Barnaqules needed in all to reach a level: 0, 5, 15, 30, 50, 75, 105
+const needFor = (lvl) => LEVEL_STEP * lvl * (lvl - 1) / 2;
+function levelFor(count) {
+  let lvl = 1;
+  while (lvl < MAX_LEVEL && count >= needFor(lvl + 1)) lvl += 1;
+  return lvl;
+}
 
 // ---------- Realtime Database ----------
 let rtdbPromise = null;
@@ -254,7 +263,7 @@ function mountLobby(el, ctx, enter) {
           <p>or hold the mouse button to sail toward the pointer.</p>
           <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
-          <p>Every ${PER_LEVEL} Barnaqules: a bigger, faster ship (${MAX_LEVEL} levels) with more health and more cannons. Sink, and you start again at level 1.</p>
+          <p>${LEVEL_STEP} Barnaqules for a bigger, faster ship, then ${LEVEL_STEP} more for each level after (${[2, 3, 4].map((l) => needFor(l + 1) - needFor(l)).join(', ')}…): ${MAX_LEVEL} levels, each with more health and more cannons. Sink, and you start again at level 1.</p>
         </div>
       </section>
     </div>
@@ -299,7 +308,7 @@ function mountGame(el, ctx, leave) {
       <canvas id="seaCanvas"></canvas>
       <button class="sea-leave" id="seaLeave">← Leave the Sea</button>
       <div class="sea-hud" id="seaHud">
-        <div class="sea-hud-row"><span class="sea-hud-icon barnaqule-icon"></span><span class="sea-hud-label">Barnaqules</span><strong id="hudCount">0</strong></div>
+        <div class="sea-hud-row"><span class="sea-hud-icon barnaqule-icon" id="hudIcon"></span><span class="sea-hud-label">Barnaqules</span><strong id="hudCount">0</strong></div>
         <div class="sea-hud-row"><span class="sea-hud-label">Ship Level</span><strong id="hudLevel">1</strong><span class="sea-hud-max">/ ${MAX_LEVEL}</span></div>
         <div class="sea-hud-bar"><span id="hudBar"></span></div>
         <div class="sea-hud-row sea-hud-hp"><span class="sea-hud-label">Health</span><span class="sea-hp-text" id="hudHp"></span></div>
@@ -319,6 +328,7 @@ function mountGame(el, ctx, leave) {
       <div class="sea-status" id="seaStatus">Connecting…</div>
       <canvas class="sea-minimap" id="seaMini" width="150" height="150"></canvas>
       <div class="sea-levelup" id="seaLevelUp"></div>
+      <div class="sea-flyers" id="seaFlyers"></div>
     </div>`;
 
   const canvas = el.querySelector('#seaCanvas');
@@ -327,9 +337,11 @@ function mountGame(el, ctx, leave) {
   const mg = mini.getContext('2d');
   const status = el.querySelector('#seaStatus');
   const box = el.querySelector('#seaGame');
+  el.querySelector('#hudIcon').style.backgroundImage = `url(${barnaquleSprites()[0].url})`;
 
   // ----- state -----
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  // count: Barnaqules this voyage; shown: how many have reached the counter so far
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, shown: 0, voyage: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
     // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
@@ -338,7 +350,8 @@ function mountGame(el, ctx, leave) {
       const y = EDGE + FOG + r() * (WORLD - 2 * (EDGE + FOG));
       if (!onIsland(x, y, 160)) { me.x = x; me.y = y; break; }
     }
-    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
+    me.voyage += 1;   // Barnaqules still flying from the last voyage don't count
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, shown: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
   const balls = [];            // cannonballs in the air (everyone's)
@@ -348,7 +361,7 @@ function mountGame(el, ctx, leave) {
   const others = new Map();   // uid -> { name, x, y, a, lvl, tx, ty, ta, seen }
   let taken = {};              // slot -> { g, uid }
   const claiming = new Set();  // "slot:g" we're trying to collect
-  const popped = [];           // little "+1" animations
+  const popped = [];           // little "-1" numbers when you're hit
   let serverOffset = 0;
   let net = null;              // { api, db, myRef } once connected
   let solo = false;
@@ -981,7 +994,7 @@ function mountGame(el, ctx, leave) {
     const key = `${slot}:${gen}`;
     if (claiming.has(key)) return;
     claiming.add(key);
-    const award = () => gain(1);
+    const award = () => gain(1, (barnaquleAt(slot, gen) || {}).kind);
     // Count it straight away, then tell everyone else it's gone. (Waiting for
     // the database to answer first meant nothing counted when it was slow.)
     taken[slot] = { g: gen, uid: ctx.profile.uid };
@@ -991,24 +1004,65 @@ function mountGame(el, ctx, leave) {
     }
   }
 
-  // Adds Barnaqules (1 for picking one up, more for sinking a pirate)
-  function gain(n) {
-    {
-      me.count += n;
-      const lvl = levelFor(me.count);
-      popped.push({ x: me.x, y: me.y - 20, born: performance.now(), text: `+${n}`, color: '#ffe08a', big: n > 1 });
-      if (lvl !== me.lvl) {
-        me.hp = Math.max(1, Math.min(MAX_HP[lvl], me.hp + MAX_HP[lvl] - MAX_HP[me.lvl]));   // a bigger ship: more health
-        me.lvl = lvl;
-        const banner = el.querySelector('#seaLevelUp');
-        banner.textContent = `Level ${lvl}!`;
-        banner.classList.remove('show');
-        void banner.offsetWidth;
-        banner.classList.add('show');
-        sendPosition(true);
-      }
-      updateHud();
-      saveBest();
+  // Adds Barnaqules (1 for picking one up, more for sinking a pirate). They
+  // count for your score straight away; they pop up on your ship, fly to the
+  // counter, and only then show on it (and grow your ship, if it's time).
+  function gain(n, kind) {
+    me.count += n;
+    flyToCounter(n, kind, me.voyage);
+    saveBest();
+  }
+  function landed(n, voyage) {
+    if (!running || voyage !== me.voyage) return;
+    me.shown = Math.min(me.count, me.shown + n);
+    const lvl = levelFor(me.shown);
+    if (lvl > me.lvl && !me.dead) {
+      me.hp = Math.max(1, Math.min(MAX_HP[lvl], me.hp + MAX_HP[lvl] - MAX_HP[me.lvl]));   // a bigger ship: more health
+      me.lvl = lvl;
+      const banner = el.querySelector('#seaLevelUp');
+      banner.textContent = `Level ${lvl}!`;
+      banner.classList.remove('show');
+      void banner.offsetWidth;
+      banner.classList.add('show');
+      sendPosition(true);
+    }
+    updateHud();
+    const counter = el.querySelector('#hudCount');
+    counter.classList.remove('bump');
+    void counter.offsetWidth;
+    counter.classList.add('bump');
+  }
+
+  // The pop-up: 1 to 3 Barnaqules show one by one; more show as a heap
+  const flyers = el.querySelector('#seaFlyers');
+  const FLY_MS = 1150;
+  function flyToCounter(n, kind, voyage) {
+    const sprites = barnaquleSprites();
+    const boxRect = box.getBoundingClientRect();
+    const iconRect = el.querySelector('#hudIcon').getBoundingClientRect();
+    const tx = iconRect.left + iconRect.width / 2 - boxRect.left;
+    const ty = iconRect.top + iconRect.height / 2 - boxRect.top;
+    const sx = box.clientWidth / 2;          // your ship is always in the middle
+    const sy = box.clientHeight / 2 - 6;
+    const pieces = n <= 3
+      ? Array.from({ length: n }, (_, i) => ({ worth: 1, url: sprites[(kind ?? Math.floor(Math.random() * sprites.length)) % sprites.length].url, w: 52, h: 46, i }))
+      : [{ worth: n, url: barnaquleCluster().url, w: 96, h: 76, i: 0, label: `+${n}` }];
+    const at = (x, y, sc) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc})`;
+    for (const p of pieces) {
+      const node = document.createElement('div');
+      node.className = 'sea-flyer';
+      node.innerHTML = `<img src="${p.url}" alt="" width="${p.w}" height="${p.h}">${p.label ? `<span>${p.label}</span>` : ''}`;
+      flyers.appendChild(node);
+      const dx = (p.i - (pieces.length - 1) / 2) * 34;
+      const delay = p.i * 110;
+      node.animate([
+        { transform: at(sx, sy, 0.3), opacity: 0, offset: 0, easing: 'cubic-bezier(.2, 1.5, .4, 1)' },
+        { transform: at(sx + dx, sy - 58, 1.1), opacity: 1, offset: 0.3 },
+        { transform: at(sx + dx, sy - 64, 1), opacity: 1, offset: 0.45, easing: 'cubic-bezier(.55, 0, .35, 1)' },
+        { transform: at(tx, ty, n <= 3 ? 0.4 : 0.3), opacity: 0.9, offset: 1 },
+      ], { duration: FLY_MS, delay, fill: 'both' });
+      // (a timer, not the animation's end, so it still counts in a hidden tab)
+      setTimeout(() => { node.remove(); landed(p.worth, voyage); }, FLY_MS + delay);
     }
   }
 
@@ -1029,11 +1083,13 @@ function mountGame(el, ctx, leave) {
   }
 
   function updateHud() {
-    el.querySelector('#hudCount').textContent = me.count;
+    el.querySelector('#hudCount').textContent = me.shown;
     el.querySelector('#hudLevel').textContent = me.lvl;
-    const into = me.lvl >= MAX_LEVEL ? PER_LEVEL : me.count % PER_LEVEL;
-    el.querySelector('#hudBar').style.width = `${(into / PER_LEVEL) * 100}%`;
-    el.querySelector('#hudBar').parentElement.title = me.lvl >= MAX_LEVEL ? 'Top level!' : `${PER_LEVEL - into} more to level ${me.lvl + 1}`;
+    // progress toward the next level, from the Barnaqules that have arrived
+    const top = me.lvl >= MAX_LEVEL;
+    const into = top ? 1 : (me.shown - needFor(me.lvl)) / (needFor(me.lvl + 1) - needFor(me.lvl));
+    el.querySelector('#hudBar').style.width = `${Math.max(0, Math.min(1, into)) * 100}%`;
+    el.querySelector('#hudBar').parentElement.title = top ? 'Top level!' : `${needFor(me.lvl + 1) - me.shown} more to level ${me.lvl + 1}`;
     el.querySelector('#hudHp').textContent = `${me.hp} / ${MAX_HP[me.lvl]}`;
     el.querySelector('#hudHpBar').style.width = `${(me.hp / MAX_HP[me.lvl]) * 100}%`;
     drawCannonMeter();
@@ -1261,43 +1317,23 @@ function mountGame(el, ctx, leave) {
     g.restore();
   }
 
+  // A Barnaqule bobbing on the water (the pictures come from barnaqules.js)
+  const BARNAQULE_SIZE = 0.72;   // how big they are on the water
   function drawBarnaqule(x, y, spin, kind, time) {
+    const sp = barnaquleSprites()[kind % BARNAQULE_KINDS];
     const bob = Math.sin(time / 500 + spin * 3) * 2;
-    g.save();
-    g.translate(x, y + bob);
-    g.rotate(spin + Math.sin(time / 1300 + spin) * 0.15);
-    // ripple
+    const flip = spin > Math.PI ? -1 : 1;           // half of them face the other way
+    // ripples around it
     g.strokeStyle = 'rgba(255,255,255,0.35)';
     g.lineWidth = 2;
     g.beginPath();
-    g.ellipse(0, 0, 26 + Math.sin(time / 400 + spin) * 2, 15, 0, 0, Math.PI * 2);
+    g.ellipse(x, y + 9, 21 + Math.sin(time / 400 + spin) * 2, 8, 0, 0, Math.PI * 2);
     g.stroke();
-    // driftwood
-    g.fillStyle = '#7b5634';
-    g.strokeStyle = '#4c321b';
-    g.lineWidth = 2;
-    g.beginPath();
-    g.ellipse(0, 0, 21, 8, 0, 0, Math.PI * 2);
-    g.fill();
-    g.stroke();
-    // barnacles: little cones with a dark opening
-    const spots = kind === 0 ? [[-9, -1, 6], [2, 1, 7], [12, -2, 5]] : kind === 1 ? [[-11, 0, 5], [-2, -2, 6], [8, 1, 7], [16, -1, 4]] : [[-6, 0, 7], [7, -1, 7]];
-    for (const [bx, by, r] of spots) {
-      const grad = g.createRadialGradient(bx - r * 0.3, by - r * 0.3, 1, bx, by, r);
-      grad.addColorStop(0, '#f3efe6');
-      grad.addColorStop(1, '#a49d90');
-      g.fillStyle = grad;
-      g.strokeStyle = '#6c665c';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.arc(bx, by, r, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.fillStyle = '#3a3530';
-      g.beginPath();
-      g.ellipse(bx, by, r * 0.38, r * 0.24, 0.6, 0, Math.PI * 2);
-      g.fill();
-    }
+    g.save();
+    g.translate(x, y + bob);
+    g.rotate(Math.sin(time / 1300 + spin) * 0.08);
+    g.scale(flip * BARNAQULE_SIZE, BARNAQULE_SIZE);
+    g.drawImage(sp.canvas, -sp.cx, -sp.cy, sp.w, sp.h);
     g.restore();
   }
 
@@ -1550,11 +1586,36 @@ function mountGame(el, ctx, leave) {
 
   // Your arrow on the minimap: a random bright colour, never sand-coloured
   // (it would blend into the islands) or sea-blue.
-  const arrowColor = (() => {
+  // Other players get one too, picked from their account so it stays the same.
+  function brightColor(random) {
     const hues = [[0, 25], [95, 170], [270, 340]];
-    const [lo, hi] = hues[Math.floor(Math.random() * hues.length)];
-    return `hsl(${Math.round(lo + Math.random() * (hi - lo))}, 90%, 58%)`;
-  })();
+    const [lo, hi] = hues[Math.floor(random() * hues.length)];
+    return `hsl(${Math.round(lo + random() * (hi - lo))}, 90%, 58%)`;
+  }
+  const arrowColor = brightColor(Math.random);
+  const colorOf = new Map();
+  function colorFor(uid) {
+    if (!colorOf.has(uid)) colorOf.set(uid, brightColor(rng(hash(...[...uid].map((c) => c.charCodeAt(0))))));
+    return colorOf.get(uid);
+  }
+  function drawArrow(x, y, a, color, size) {
+    mg.save();
+    mg.translate(x, y);
+    mg.rotate(a);
+    mg.scale(size, size);
+    mg.beginPath();
+    mg.moveTo(7, 0);
+    mg.lineTo(-5, -5);
+    mg.lineTo(-2.5, 0);
+    mg.lineTo(-5, 5);
+    mg.closePath();
+    mg.fillStyle = color;
+    mg.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    mg.lineWidth = 1.2 / size;
+    mg.fill();
+    mg.stroke();
+    mg.restore();
+  }
   // The islands are drawn once (they never change), then copied each frame
   const islandMap = document.createElement('canvas');
   islandMap.width = mini.width;
@@ -1598,28 +1659,10 @@ function mountGame(el, ctx, leave) {
       mg.arc(pr.x * s, pr.y * s, 2.6, 0, Math.PI * 2);
       mg.fill();
     }
-    mg.fillStyle = '#ffffff';
-    for (const o of others.values()) {
-      mg.beginPath();
-      mg.arc(o.x * s, o.y * s, 2.5, 0, Math.PI * 2);
-      mg.fill();
-    }
-    // you: an arrow pointing the way you're sailing
-    mg.save();
-    mg.translate(me.x * s, me.y * s);
-    mg.rotate(me.a);
-    mg.beginPath();
-    mg.moveTo(7, 0);
-    mg.lineTo(-5, -5);
-    mg.lineTo(-2.5, 0);
-    mg.lineTo(-5, 5);
-    mg.closePath();
-    mg.fillStyle = arrowColor;
-    mg.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    mg.lineWidth = 1.2;
-    mg.fill();
-    mg.stroke();
-    mg.restore();
+    // other players: arrows pointing the way they're sailing
+    for (const [uid, o] of others) drawArrow(o.x * s, o.y * s, o.a, colorFor(uid), 0.85);
+    // you (drawn last, so you're always on top)
+    drawArrow(me.x * s, me.y * s, me.a, arrowColor, 1);
   }
 
   function draw(time) {
@@ -1667,7 +1710,7 @@ function mountGame(el, ctx, leave) {
     for (const b of balls) drawBall(b, cam, w, h);
     drawEffects(cam, w, h, time);
     life.drawSky(g, cam, w, h, time);
-    // "+1"
+    // "-1" when you're hit
     for (let i = popped.length - 1; i >= 0; i--) {
       const p = popped[i];
       const age = (performance.now() - p.born) / 900;
@@ -1704,7 +1747,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor };
 
   return () => {
     running = false;
