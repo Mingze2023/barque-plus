@@ -13,7 +13,7 @@
 // updates like ship positions). Firestore would use up its free daily
 // writes in minutes. If the Realtime Database can't be reached you can
 // still sail, alone.
-//   sea/players/{uid}   { name, x, y, a, lvl, t }   where each ship is now
+//   sea/players/{uid}   { name, x, y, a, lvl, hp, cr, t } where each ship is now (cr: castaways aboard)
 //   sea/taken/{slot}    { g, uid }                  who got each Barnaqule
 //   sea/best/{uid}      { name, best, lvl }         high scores
 //   sea/shots/{uid}     { n, x, y, a, lvl, t }      your latest cannon volley
@@ -21,6 +21,13 @@
 //   sea/piratePos       { id: { x, y, a, lvl, st } } every pirate, rewritten by the host 5 times a second
 //   sea/pirateHp/{id}   number                      a pirate's health (only ever goes down)
 //   sea/pirateShots/{id} { n, x, y, a, lvl, cl, t } a pirate's latest volley
+//   sea/rescued/{slot}  { g, uid }                  who picked up each group of castaways
+//
+// Castaways: now and then a few islands have stranded sailors on them (a "!"
+// on the map). Sail up to them to take them aboard, then carry them to the
+// island with the green flag for 5 to 10 Barnaqules. Like the Barnaqules,
+// everyone works out where they are from the shared clock; sea/rescued
+// says which groups have already been picked up.
 //
 // Pirates are computer-controlled ships. One player's computer, the "host",
 // moves them for everyone. The host is chosen through sea/host: whoever
@@ -38,7 +45,7 @@
 import { esc } from './util.js';
 import { firebaseConfig, FIREBASE_VERSION } from './firebase-config.js';
 import { makeSeaLife } from './sea-life.js';
-import { BARNAQULE_KINDS, barnaquleSprites, barnaquleCluster } from './barnaqules.js';
+import { BARNAQULE_KINDS, barnaquleSprites } from './barnaqules.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -182,6 +189,37 @@ function generationOf(slot, now) {
   return Math.floor((now + (slot * LIFETIME) / SLOTS) / LIFETIME);
 }
 
+// ---------- Castaways (the same for everyone) ----------
+// CAMP_SLOTS groups can be stranded at once, each on its own share of the
+// islands. Each slot gets a new group every CAMP_LIFE: it waits CAMP_SHOWN,
+// then (if nobody came) it's gone until the next one.
+const CAMP_SLOTS = 3;
+const CAMP_LIFE = 150000;        // 2.5 minutes
+const CAMP_SHOWN = 120000;       // stranded for 2 minutes of that
+const RESCUE_MIN = 5;            // Barnaqules for bringing them in
+const RESCUE_MAX = 10;
+const campShift = (slot) => (slot * CAMP_LIFE) / CAMP_SLOTS;
+const campGenerationOf = (slot, t) => Math.floor((t + campShift(slot)) / CAMP_LIFE);
+const campAge = (slot, t) => (((t + campShift(slot)) % CAMP_LIFE) + CAMP_LIFE) % CAMP_LIFE;
+function campAt(slot, gen) {
+  const r = rng(hash(SEED, 9001, slot, gen));
+  const mine = ISLAND_LIST.map((_, i) => i).filter((i) => i % CAMP_SLOTS === slot);
+  if (!mine.length) return null;
+  const island = mine[Math.floor(r() * mine.length)];
+  const isl = ISLAND_LIST[island];
+  const ang = r() * Math.PI * 2;
+  const R = islandRadiusAt(isl, ang);
+  const people = 1 + Math.floor(r() * 3);       // 1 to 3 of them
+  const kit = 1 + Math.floor(r() * 7);           // any mix of campfire, SOS and shelter (at least one)
+  return {
+    slot, gen, island, ang, R,
+    x: isl.x + Math.cos(ang) * R * 0.86,         // on the beach
+    y: isl.y + Math.sin(ang) * R * 0.86,
+    people, fire: Boolean(kit & 1), sos: Boolean(kit & 2), shelter: Boolean(kit & 4),
+    look: Math.floor(r() * 1000),
+  };
+}
+
 // ---------- Ship pictures ----------
 const shipImages = [];
 const pirateImages = {};
@@ -263,6 +301,7 @@ function mountLobby(el, ctx, enter) {
           <p>or hold the mouse button to sail toward the pointer.</p>
           <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
+          <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
           <p>${LEVEL_STEP} Barnaqules for a bigger, faster ship, then ${LEVEL_STEP} more for each level after (${[2, 3, 4].map((l) => needFor(l + 1) - needFor(l)).join(', ')}…): ${MAX_LEVEL} levels, each with more health and more cannons. Sink, and you start again at level 1.</p>
         </div>
       </section>
@@ -314,6 +353,7 @@ function mountGame(el, ctx, leave) {
         <div class="sea-hud-row sea-hud-hp"><span class="sea-hud-label">Health</span><span class="sea-hp-text" id="hudHp"></span></div>
         <div class="sea-hud-bar hp"><span id="hudHpBar"></span></div>
         <div class="sea-hud-cannons" id="hudCannons"></div>
+        <div class="sea-hud-mission" id="hudMission" hidden></div>
       </div>
       <div class="sea-sunk" id="seaSunk" hidden>
         <div class="sea-sunk-card">
@@ -340,8 +380,9 @@ function mountGame(el, ctx, leave) {
   el.querySelector('#hudIcon').style.backgroundImage = `url(${barnaquleSprites()[0].url})`;
 
   // ----- state -----
+  let mission = null;          // castaways aboard: { people, island, ang, R, x, y } where to take them
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, shown: 0, voyage: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
     // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
@@ -351,7 +392,8 @@ function mountGame(el, ctx, leave) {
       if (!onIsland(x, y, 160)) { me.x = x; me.y = y; break; }
     }
     me.voyage += 1;   // Barnaqules still flying from the last voyage don't count
-    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, shown: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
+    mission = null;
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
   const balls = [];            // cannonballs in the air (everyone's)
@@ -360,6 +402,8 @@ function mountGame(el, ctx, leave) {
   const life = makeSeaLife({ islands: ISLAND_LIST, islandRadiusAt, inWater: (x, y, pad) => !onIsland(x, y, pad) && x > EDGE + pad && y > EDGE + pad && x < WORLD - EDGE - pad && y < WORLD - EDGE - pad });
   const others = new Map();   // uid -> { name, x, y, a, lvl, tx, ty, ta, seen }
   let taken = {};              // slot -> { g, uid }
+  let rescued = {};            // castaway slot -> { g, uid }
+  const boarding = new Set();  // "slot:g" castaways we're asking to pick up
   const claiming = new Set();  // "slot:g" we're trying to collect
   const popped = [];           // little "-1" numbers when you're hit
   let serverOffset = 0;
@@ -449,14 +493,15 @@ function mountGame(el, ctx, leave) {
         const o = others.get(uid);
         if (o) {
           if (o.tx !== p.x || o.ty !== p.y) o.movedAt = performance.now();
-          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, vw: p.vw, vh: p.vh, seen: performance.now() });
+          Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, cr: p.cr || 0, vw: p.vw, vh: p.vh, seen: performance.now() });
         }
-        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, vw: p.vw, vh: p.vh, seen: performance.now() });
+        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, cr: p.cr || 0, vw: p.vw, vh: p.vh, seen: performance.now() });
       }
       for (const uid of [...others.keys()]) if (!all[uid]) others.delete(uid);
       showStatus();
     }, () => goSolo()));
     stops.push(api.onValue(api.ref(db, 'sea/taken'), (snap) => { taken = snap.val() || {}; }, () => {}));
+    stops.push(api.onValue(api.ref(db, 'sea/rescued'), (snap) => { rescued = snap.val() || {}; }, () => {}));
     // pirates (moved by the host) and their volleys
     stops.push(api.onValue(api.ref(db, 'sea/host'), (snap) => { hostLease = snap.val(); }, () => {}));
     stops.push(api.onValue(api.ref(db, 'sea/pirateHp'), (snap) => readPirateHp(snap.val() || {}), () => {}));
@@ -520,6 +565,7 @@ function mountGame(el, ctx, leave) {
       a: Math.round(me.a * 100) / 100,
       lvl: me.lvl,
       hp: me.hp,
+      cr: me.riders,
       vw: Math.round(box.clientWidth / 2),   // half the view, so pirates know when you can see them
       vh: Math.round(box.clientHeight / 2),
       t: net.api.serverTimestamp(),
@@ -643,8 +689,11 @@ function mountGame(el, ctx, leave) {
   function sink() {
     me.dead = true;
     me.speed = 0;
+    me.riders = 0;           // the castaways are lost with the ship
+    mission = null;
     effects.push({ kind: 'sinking', x: me.x, y: me.y, a: me.a, lvl: me.lvl, born: performance.now() });
     if (net) net.api.remove(net.myRef).catch(() => {});
+    updateHud();
     el.querySelector('#sunkText').textContent = `You collected ${me.count} Barnaqule${me.count === 1 ? '' : 's'} and reached level ${me.lvl}.`;
     setTimeout(() => { if (running) el.querySelector('#seaSunk').hidden = false; }, 1400);
   }
@@ -691,8 +740,8 @@ function mountGame(el, ctx, leave) {
   let pirateTrouble = '';
   const pirateFail = (e) => {
     if (!pirateTrouble) {
-      pirateTrouble = 'Pirates can\'t be shared: publish the new database.rules.json';
-      console.warn('Barnaqule: the database refused a pirate update.', e && e.message);
+      pirateTrouble = 'Some sea updates are refused: publish the new database.rules.json';
+      console.warn('Barnaqule: the database refused an update.', e && e.message);
       showStatus();
     }
   };
@@ -784,13 +833,15 @@ function mountGame(el, ctx, leave) {
   function rewardFor(pr) {
     const n = PIRATE_REWARD[pr.lvl] || 10;
     gain(n);
+    showBanner(`Pirate sunk! +${n}`);
+  }
+  // The big message in the middle of the screen
+  function showBanner(text) {
     const banner = el.querySelector('#seaLevelUp');
-    if (!banner.classList.contains('show') || banner.textContent.startsWith('+')) {
-      banner.textContent = `Pirate sunk! +${n}`;
-      banner.classList.remove('show');
-      void banner.offsetWidth;
-      banner.classList.add('show');
-    }
+    banner.textContent = text;
+    banner.classList.remove('show');
+    void banner.offsetWidth;
+    banner.classList.add('show');
   }
 
   // ----- the host moves every pirate -----
@@ -989,6 +1040,96 @@ function mountGame(el, ctx, leave) {
     else { wasHost = false; glidePirates(dt); }
   }
 
+  // ============================================================
+  // Castaways
+  // ============================================================
+  // The groups stranded right now (and not picked up yet)
+  function activeCamps() {
+    const t = now();
+    const list = [];
+    for (let slot = 0; slot < CAMP_SLOTS; slot++) {
+      const age = campAge(slot, t);
+      if (age > CAMP_SHOWN) continue;
+      const gen = campGenerationOf(slot, t);
+      if (rescued[slot] && rescued[slot].g >= gen) continue;
+      if (boarding.has(`${slot}:${gen}`)) continue;
+      const c = campAt(slot, gen);
+      if (!c) continue;
+      c.fade = Math.max(0, Math.min(1, age / 1500, (CAMP_SHOWN - age) / 1500));
+      list.push(c);
+    }
+    return list;
+  }
+  // How close your ship must come (it can't sail onto the beach)
+  const shoreReach = (R) => R * 0.14 + beam(me.lvl) * 0.55 + hullLength(me.lvl) * 0.12 + 70;
+
+  function checkRescue() {
+    if (me.dead) return;
+    if (mission) {
+      if (Math.hypot(mission.x - me.x, mission.y - me.y) < shoreReach(mission.R)) deliver();
+      return;
+    }
+    if (boarding.size) return;   // still waiting to hear if we got the last group
+    for (const c of activeCamps()) {
+      if (c.fade > 0.5 && Math.hypot(c.x - me.x, c.y - me.y) < shoreReach(c.R)) { board(c); return; }
+    }
+  }
+
+  // Pick them up. A transaction, so if two ships arrive at once only one gets them.
+  function board(c) {
+    const key = `${c.slot}:${c.gen}`;
+    boarding.add(key);
+    const done = () => {
+      boarding.delete(key);
+      rescued[c.slot] = { g: c.gen, uid: ctx.profile.uid };
+      takeAboard(c);
+    };
+    if (net && connected) {
+      net.api.runTransaction(net.api.ref(net.db, `sea/rescued/${c.slot}`), (cur) => {
+        if (cur && typeof cur.g === 'number' && cur.g >= c.gen) return undefined;   // someone got there first
+        return { g: c.gen, uid: ctx.profile.uid };
+      }).then((res) => { if (res.committed) done(); else boarding.delete(key); })
+        .catch((e) => { pirateFail(e); done(); });   // can't share it: pick them up here at least
+    } else {
+      done();
+      if (net) net.api.set(net.api.ref(net.db, `sea/rescued/${c.slot}`), { g: c.gen, uid: ctx.profile.uid }).catch(() => {});
+    }
+  }
+
+  function takeAboard(c) {
+    if (me.dead || me.riders || !running) return;
+    me.riders = c.people;
+    mission = { people: c.people, ...pickDropOff(c.island) };
+    showBanner(c.people === 1 ? 'Castaway aboard!' : `${c.people} castaways aboard!`);
+    updateHud();
+    sendPosition(true);
+  }
+
+  // Somewhere else to take them: a random island, not one right next door,
+  // landing on the side that faces you
+  function pickDropOff(from) {
+    const src = ISLAND_LIST[from];
+    const all = ISLAND_LIST.map((_, i) => i).filter((i) => i !== from);
+    const far = all.filter((i) => Math.hypot(ISLAND_LIST[i].x - src.x, ISLAND_LIST[i].y - src.y) > 1400);
+    const options = far.length ? far : all;
+    const island = options[Math.floor(Math.random() * options.length)];
+    const isl = ISLAND_LIST[island];
+    const ang = Math.atan2(me.y - isl.y, me.x - isl.x);
+    const R = islandRadiusAt(isl, ang);
+    return { island, ang, R, x: isl.x + Math.cos(ang) * R * 0.86, y: isl.y + Math.sin(ang) * R * 0.86 };
+  }
+
+  function deliver() {
+    const n = RESCUE_MIN + Math.floor(Math.random() * (RESCUE_MAX - RESCUE_MIN + 1));
+    effects.push({ kind: 'ashore', x: mission.x, y: mission.y, ang: mission.ang, people: mission.people, born: performance.now() });
+    me.riders = 0;
+    mission = null;
+    showBanner(`Rescued! +${n}`);
+    gain(n);
+    updateHud();
+    sendPosition(true);
+  }
+
   // ----- collecting -----
   function collect(slot, gen) {
     const key = `${slot}:${gen}`;
@@ -1017,13 +1158,9 @@ function mountGame(el, ctx, leave) {
     me.shown = Math.min(me.count, me.shown + n);
     const lvl = levelFor(me.shown);
     if (lvl > me.lvl && !me.dead) {
-      me.hp = Math.max(1, Math.min(MAX_HP[lvl], me.hp + MAX_HP[lvl] - MAX_HP[me.lvl]));   // a bigger ship: more health
+      me.hp = MAX_HP[lvl];   // a new ship: full health
       me.lvl = lvl;
-      const banner = el.querySelector('#seaLevelUp');
-      banner.textContent = `Level ${lvl}!`;
-      banner.classList.remove('show');
-      void banner.offsetWidth;
-      banner.classList.add('show');
+      showBanner(`Level ${lvl}!`);
       sendPosition(true);
     }
     updateHud();
@@ -1033,7 +1170,9 @@ function mountGame(el, ctx, leave) {
     counter.classList.add('bump');
   }
 
-  // The pop-up: 1 to 3 Barnaqules show one by one; more show as a heap
+  // The pop-up: 1 to 3 Barnaqules show one by one. More pop up so quickly,
+  // piled on each other, that you can't count them (at most 18 pictures;
+  // together they're worth the whole amount).
   const flyers = el.querySelector('#seaFlyers');
   const FLY_MS = 1150;
   function flyToCounter(n, kind, voyage) {
@@ -1044,22 +1183,29 @@ function mountGame(el, ctx, leave) {
     const ty = iconRect.top + iconRect.height / 2 - boxRect.top;
     const sx = box.clientWidth / 2;          // your ship is always in the middle
     const sy = box.clientHeight / 2 - 6;
-    const pieces = n <= 3
-      ? Array.from({ length: n }, (_, i) => ({ worth: 1, url: sprites[(kind ?? Math.floor(Math.random() * sprites.length)) % sprites.length].url, w: 52, h: 46, i }))
-      : [{ worth: n, url: barnaquleCluster().url, w: 96, h: 76, i: 0, label: `+${n}` }];
+    const few = n <= 3;
+    const count = few ? n : Math.min(n, 18);
+    const pick = () => sprites[(few && kind !== undefined ? kind : Math.floor(Math.random() * sprites.length)) % sprites.length].url;
+    const pieces = Array.from({ length: count }, (_, i) => ({
+      i,
+      worth: Math.floor(n / count) + (i < n % count ? 1 : 0),
+      url: pick(),
+      dx: few ? (i - (count - 1) / 2) * 34 : (Math.random() - 0.5) * 70,
+      dy: few ? 0 : (Math.random() - 0.5) * 34,
+      delay: few ? i * 110 : i * 38,
+    }));
     const at = (x, y, sc) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${sc})`;
     for (const p of pieces) {
       const node = document.createElement('div');
       node.className = 'sea-flyer';
-      node.innerHTML = `<img src="${p.url}" alt="" width="${p.w}" height="${p.h}">${p.label ? `<span>${p.label}</span>` : ''}`;
+      node.innerHTML = `<img src="${p.url}" alt="" width="52" height="46">`;
       flyers.appendChild(node);
-      const dx = (p.i - (pieces.length - 1) / 2) * 34;
-      const delay = p.i * 110;
+      const { dx, dy, delay } = p;
       node.animate([
         { transform: at(sx, sy, 0.3), opacity: 0, offset: 0, easing: 'cubic-bezier(.2, 1.5, .4, 1)' },
-        { transform: at(sx + dx, sy - 58, 1.1), opacity: 1, offset: 0.3 },
-        { transform: at(sx + dx, sy - 64, 1), opacity: 1, offset: 0.45, easing: 'cubic-bezier(.55, 0, .35, 1)' },
-        { transform: at(tx, ty, n <= 3 ? 0.4 : 0.3), opacity: 0.9, offset: 1 },
+        { transform: at(sx + dx, sy - 58 + dy, 1.1), opacity: 1, offset: 0.3 },
+        { transform: at(sx + dx, sy - 64 + dy, 1), opacity: 1, offset: 0.45, easing: 'cubic-bezier(.55, 0, .35, 1)' },
+        { transform: at(tx, ty, 0.4), opacity: 0.9, offset: 1 },
       ], { duration: FLY_MS, delay, fill: 'both' });
       // (a timer, not the animation's end, so it still counts in a hidden tab)
       setTimeout(() => { node.remove(); landed(p.worth, voyage); }, FLY_MS + delay);
@@ -1092,6 +1238,9 @@ function mountGame(el, ctx, leave) {
     el.querySelector('#hudBar').parentElement.title = top ? 'Top level!' : `${needFor(me.lvl + 1) - me.shown} more to level ${me.lvl + 1}`;
     el.querySelector('#hudHp').textContent = `${me.hp} / ${MAX_HP[me.lvl]}`;
     el.querySelector('#hudHpBar').style.width = `${(me.hp / MAX_HP[me.lvl]) * 100}%`;
+    const quest = el.querySelector('#hudMission');
+    quest.hidden = !mission;
+    if (mission) quest.innerHTML = `<span class="sea-flag-dot"></span>${mission.people === 1 ? '1 castaway' : `${mission.people} castaways`} aboard: sail to the green flag`;
     drawCannonMeter();
   }
   let meterState = '';
@@ -1178,6 +1327,7 @@ function mountGame(el, ctx, leave) {
       const b = barnaquleAt(slot, gen);
       if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) collect(slot, gen);
     }
+    checkRescue();
 
     glideOthers(dt);
     sendPosition(false);
@@ -1337,7 +1487,183 @@ function mountGame(el, ctx, leave) {
     g.restore();
   }
 
-  function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false, pirate = false, maxHp = null) {
+  // ----- castaways -----
+  const SHIRTS = ['#e8574a', '#f2c94c', '#4a90d9', '#7bc86c', '#c77dd8', '#f08c3a', '#ffffff'];
+  const SKINS = ['#f3cfae', '#d9a273', '#a86b43', '#6e4428'];
+  const HAIR = ['#2b1d14', '#5a3a22', '#c9a15a', '#1a1a1a', '#8a4a26'];
+  // A little person seen from above, waving both arms
+  function drawPerson(x, y, k, time, wave = true, size = 1) {
+    const skin = SKINS[(k * 7) % SKINS.length];
+    g.save();
+    g.translate(x, y);
+    g.scale(size, size);
+    g.fillStyle = 'rgba(10, 30, 20, 0.25)';
+    g.beginPath();
+    g.ellipse(1.5, 2.5, 5, 3.5, 0, 0, Math.PI * 2);
+    g.fill();
+    const arm = wave ? Math.sin(time / 170 + k * 2.1) : -0.6;
+    g.strokeStyle = skin;
+    g.lineWidth = 1.9;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(-3, -1); g.lineTo(-7.5, -5 - arm * 3.5);
+    g.moveTo(3, -1); g.lineTo(7.5, -5 + arm * 3.5);
+    g.stroke();
+    g.fillStyle = SHIRTS[(k * 5 + 1) % SHIRTS.length];
+    g.beginPath();
+    g.ellipse(0, 0.5, 4, 4.6, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 0.8;
+    g.stroke();
+    g.fillStyle = skin;
+    g.beginPath();
+    g.arc(0, -5.2, 3, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = HAIR[(k * 3) % HAIR.length];
+    g.beginPath();
+    g.arc(0, -5.6, 3, Math.PI * 1.05, Math.PI * 1.95);
+    g.fill();
+    g.restore();
+  }
+  // SOS written in white stones
+  function drawSOS(x, y, s) {
+    g.save();
+    g.font = `900 ${Math.round(22 * s)}px Inter, system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = 3;
+    g.strokeStyle = 'rgba(90, 80, 68, 0.75)';
+    g.strokeText('SOS', x, y);
+    g.fillStyle = '#f6f2e8';
+    g.fillText('SOS', x, y);
+    g.restore();
+  }
+  // A lean-to: a roof of leaves on sticks
+  function drawShelter(x, y, ang) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(ang);
+    g.fillStyle = 'rgba(10, 30, 20, 0.25)';
+    g.fillRect(-7, -11, 18, 24);
+    const roof = g.createLinearGradient(-9, 0, 9, 0);
+    roof.addColorStop(0, '#7f9a3c');
+    roof.addColorStop(1, '#b9a35a');
+    g.fillStyle = roof;
+    g.beginPath();
+    g.moveTo(-9, -12); g.lineTo(9, -10); g.lineTo(9, 10); g.lineTo(-9, 12);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(70, 60, 25, 0.55)';
+    g.lineWidth = 1;
+    for (let k = -8; k <= 8; k += 4) { g.beginPath(); g.moveTo(-9, k); g.lineTo(9, k * 0.85); g.stroke(); }
+    g.strokeStyle = '#6b4a2b';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(-9, -13); g.lineTo(-9, 13); g.stroke();   // the ridge pole
+    g.restore();
+  }
+  // A campfire: a ring of stones, crossed logs and a flickering flame
+  function drawFire(x, y, time) {
+    const glow = g.createRadialGradient(x, y, 0, x, y, 26);
+    glow.addColorStop(0, `rgba(255, 170, 60, ${0.35 + Math.sin(time / 90) * 0.06})`);
+    glow.addColorStop(1, 'rgba(255, 140, 40, 0)');
+    g.fillStyle = glow;
+    g.beginPath(); g.arc(x, y, 26, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#8c857b';
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      g.beginPath(); g.arc(x + Math.cos(a) * 8, y + Math.sin(a) * 8, 2.4, 0, Math.PI * 2); g.fill();
+    }
+    g.strokeStyle = '#5e3c1f';
+    g.lineWidth = 2.6;
+    g.lineCap = 'round';
+    g.beginPath(); g.moveTo(x - 6, y - 4); g.lineTo(x + 6, y + 4); g.moveTo(x - 6, y + 4); g.lineTo(x + 6, y - 4); g.stroke();
+    const f = 1 + Math.sin(time / 70) * 0.15 + Math.sin(time / 43) * 0.1;
+    g.fillStyle = '#ff7a2e';
+    g.beginPath(); g.arc(x, y, 5 * f, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffd35c';
+    g.beginPath(); g.arc(x + Math.sin(time / 60), y, 2.8 * f, 0, Math.PI * 2); g.fill();
+    // a wisp of smoke
+    for (let k = 0; k < 3; k++) {
+      const p = ((time / 1400) + k / 3) % 1;
+      g.fillStyle = `rgba(220, 220, 220, ${0.35 * (1 - p)})`;
+      g.beginPath(); g.arc(x + p * 14 + Math.sin(time / 500 + k) * 3, y - p * 26, 3 + p * 7, 0, Math.PI * 2); g.fill();
+    }
+  }
+  // A camp on a beach: (u, v) are along the shore and out to sea
+  function campPoint(c, sx, sy, u, v) {
+    const ox = Math.cos(c.ang), oy = Math.sin(c.ang);
+    return [sx - oy * u + ox * v, sy + ox * u + oy * v];
+  }
+  function drawCamps(cam, w, h, time) {
+    for (const c of activeCamps()) {
+      const sx = c.x - cam.x + w / 2;
+      const sy = c.y - cam.y + h / 2;
+      if (sx < -150 || sy < -150 || sx > w + 150 || sy > h + 150) continue;
+      g.globalAlpha = c.fade;
+      const inland = -Math.min(38, c.R * 0.16);
+      if (c.sos) { const [x, y] = campPoint(c, sx, sy, 0, inland * 1.7); drawSOS(x, y, Math.max(0.6, Math.min(1, c.R / 170))); }
+      if (c.shelter) { const [x, y] = campPoint(c, sx, sy, 30, inland); drawShelter(x, y, c.ang); }
+      if (c.fire) { const [x, y] = campPoint(c, sx, sy, -28, inland * 0.8); drawFire(x, y, time); }
+      for (let k = 0; k < c.people; k++) {
+        const [x, y] = campPoint(c, sx, sy, (k - (c.people - 1) / 2) * 12, 3);
+        drawPerson(x, y, k + c.look, time);
+      }
+      // a "!" bubble beside them, on the sea side (clear of the camp)
+      const [bx, byBase] = campPoint(c, sx, sy, 0, 24);
+      const by = byBase - 8 + Math.sin(time / 300) * 3;
+      g.fillStyle = '#ffd23f';
+      g.strokeStyle = '#7a4b10';
+      g.lineWidth = 2;
+      g.beginPath(); g.arc(bx, by, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.fillStyle = '#5a2e08';
+      g.font = '900 13px Inter, system-ui, sans-serif';
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText('!', bx, by + 0.5);
+      g.textBaseline = 'alphabetic';
+      g.globalAlpha = 1;
+    }
+  }
+  // Where to take the castaways: a green flag on the beach, and a ring in the water
+  function drawDropOff(cam, w, h, time) {
+    if (!mission) return;
+    const sx = mission.x - cam.x + w / 2;
+    const sy = mission.y - cam.y + h / 2;
+    if (sx > -120 && sy > -120 && sx < w + 120 && sy < h + 120) {
+      const [rx, ry] = campPoint(mission, sx, sy, 0, mission.R * 0.14 + 34);
+      const pulse = (time / 1200) % 1;
+      g.strokeStyle = `rgba(120, 255, 150, ${0.8 * (1 - pulse)})`;
+      g.lineWidth = 3;
+      g.beginPath(); g.ellipse(rx, ry, 18 + pulse * 30, 11 + pulse * 18, 0, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = '#5a3a22';
+      g.lineWidth = 2.5;
+      g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx, sy - 34); g.stroke();
+      const wave = Math.sin(time / 200) * 3;
+      g.fillStyle = '#3fd46a';
+      g.strokeStyle = '#1e7a3a';
+      g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(sx, sy - 34); g.quadraticCurveTo(sx + 12, sy - 32 + wave, sx + 24, sy - 28); g.lineTo(sx, sy - 21); g.closePath(); g.fill(); g.stroke();
+      return;
+    }
+    // off the screen: a green arrow circling your ship, pointing the way
+    // (around the ship, not at the screen's edge, where the HUD and map are)
+    const ang = Math.atan2(sy - h / 2, sx - w / 2);
+    const k = hullLength(me.lvl) * 0.6 + 70 + Math.sin(time / 250) * 4;
+    const px = w / 2 + Math.cos(ang) * k;
+    const py = h / 2 + Math.sin(ang) * k;
+    g.save();
+    g.translate(px, py);
+    g.rotate(ang);
+    g.fillStyle = '#3fd46a';
+    g.strokeStyle = 'rgba(10, 40, 20, 0.7)';
+    g.lineWidth = 2;
+    g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -11); g.lineTo(-3, 0); g.lineTo(-8, 11); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+
+  function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false, pirate = false, maxHp = null, riders = 0) {
     const img = pirate ? pirateImages[lvl] : shipImages[lvl];
     const length = hullLength(lvl);
     const scale = SHIP_SCALE[lvl];
@@ -1366,6 +1692,8 @@ function mountGame(el, ctx, leave) {
     g.rotate(Math.sin(time / 700 + x) * 0.02);
     if (img && img.complete && img.naturalWidth) g.drawImage(img, -230 * scale, -VIEW_H[lvl] / 2 * scale, 460 * scale, VIEW_H[lvl] * scale);
     else { g.fillStyle = '#8b5a2e'; g.fillRect(-length * 0.2, -length / 2, length * 0.4, length); }
+    // castaways aboard, toward the back of the ship
+    for (let k = 0; k < riders; k++) drawPerson((k - (riders - 1) / 2) * 7, length * 0.2, k, time, true, 0.7);
     g.restore();
     // name under the ship
     g.font = `700 ${mine ? 13 : 12}px Inter, system-ui, sans-serif`;
@@ -1419,12 +1747,20 @@ function mountGame(el, ctx, leave) {
       const age = (t - e.born) / 1000;
       const x = e.x - cam.x + w / 2;
       const y = e.y - cam.y + h / 2;
-      const life2 = e.kind === 'sinking' ? 2.2 : e.kind === 'smoke' ? 1.1 : e.kind === 'impact' ? 4 : 1;
+      const life2 = e.kind === 'sinking' ? 2.2 : e.kind === 'smoke' ? 1.1 : e.kind === 'impact' || e.kind === 'ashore' ? 6 : 1;
       if (age > life2) { effects.splice(i, 1); continue; }
       if (x < -150 || y < -150 || x > w + 150 || y > h + 150) continue;
       const p = age / life2;
       const big = e.big ? 1.5 : 1;
-      if (e.kind === 'splash') {
+      if (e.kind === 'ashore') {
+        // the castaways you brought in, waving goodbye on the beach
+        g.globalAlpha = Math.min(1, (1 - p) * 5);
+        for (let k = 0; k < e.people; k++) {
+          const [px, py] = campPoint(e, x, y, (k - (e.people - 1) / 2) * 12, -4);
+          drawPerson(px, py, k + 3, time);
+        }
+        g.globalAlpha = 1;
+      } else if (e.kind === 'splash') {
         // a column of white water, then rings spreading out
         for (let k = 0; k < 2; k++) {
           const rp = Math.max(0, p - k * 0.18);
@@ -1659,6 +1995,34 @@ function mountGame(el, ctx, leave) {
       mg.arc(pr.x * s, pr.y * s, 2.6, 0, Math.PI * 2);
       mg.fill();
     }
+    // stranded castaways: a "!"
+    const pulse = 1 + Math.sin(performance.now() / 250) * 0.15;
+    for (const c of activeCamps()) {
+      const x = ISLAND_LIST[c.island].x * s, y = ISLAND_LIST[c.island].y * s;
+      mg.globalAlpha = c.fade;
+      mg.fillStyle = '#ffd23f';
+      mg.strokeStyle = '#7a4b10';
+      mg.lineWidth = 1.2;
+      mg.beginPath(); mg.arc(x, y, 5.5 * pulse, 0, Math.PI * 2); mg.fill(); mg.stroke();
+      mg.fillStyle = '#5a2e08';
+      mg.font = '900 9px Inter, system-ui, sans-serif';
+      mg.textAlign = 'center';
+      mg.textBaseline = 'middle';
+      mg.fillText('!', x, y + 0.5);
+      mg.globalAlpha = 1;
+    }
+    // where to take them: a green flag
+    if (mission) {
+      const x = mission.x * s, y = mission.y * s;
+      const ring = (performance.now() / 1200) % 1;
+      mg.strokeStyle = `rgba(120, 255, 150, ${1 - ring})`;
+      mg.lineWidth = 1.5;
+      mg.beginPath(); mg.arc(x, y, 4 + ring * 8, 0, Math.PI * 2); mg.stroke();
+      mg.strokeStyle = '#2b1d14';
+      mg.beginPath(); mg.moveTo(x, y + 4); mg.lineTo(x, y - 7); mg.stroke();
+      mg.fillStyle = '#3fd46a';
+      mg.beginPath(); mg.moveTo(x, y - 7); mg.lineTo(x + 7, y - 4.5); mg.lineTo(x, y - 2); mg.closePath(); mg.fill();
+    }
     // other players: arrows pointing the way they're sailing
     for (const [uid, o] of others) drawArrow(o.x * s, o.y * s, o.a, colorFor(uid), 0.85);
     // you (drawn last, so you're always on top)
@@ -1673,6 +2037,8 @@ function mountGame(el, ctx, leave) {
     life.drawWater(g, cam, w, h, time);
     drawIslands(cam, w, h, time);
     life.drawLand(g, cam, w, h, time);
+    drawCamps(cam, w, h, time);
+    if (mission) { const sx = mission.x - cam.x + w / 2, sy = mission.y - cam.y + h / 2; if (!(sx < -120 || sy < -120 || sx > w + 120 || sy > h + 120)) drawDropOff(cam, w, h, time); }
     // Barnaqules on screen
     const t = now();
     for (let slot = 0; slot < SLOTS; slot++) {
@@ -1698,13 +2064,13 @@ function mountGame(el, ctx, leave) {
     }
     for (const o of others.values()) {
       const moving = Math.min(1, Math.hypot(o.tx - o.x, o.ty - o.y) / 6 + (o.movedAt && performance.now() - o.movedAt < 400 ? 1 : 0));
-      drawShip(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.a, o.lvl, o.name, false, time, moving, typeof o.hp === 'number' ? o.hp : MAX_HP[o.lvl]);
+      drawShip(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.a, o.lvl, o.name, false, time, moving, typeof o.hp === 'number' ? o.hp : MAX_HP[o.lvl], false, false, null, Math.min(3, o.cr || 0));
     }
     if (!me.dead) {
       // blinks for the first few seconds, while it can't be hurt
       const safe = performance.now() < me.safeUntil;
       if (safe) g.globalAlpha = 0.55 + 0.45 * Math.abs(Math.sin(time / 140));
-      drawShip(w / 2, h / 2, me.a, me.lvl, ctx.profile.username, true, time, Math.min(1, me.speed / 120), me.hp);
+      drawShip(w / 2, h / 2, me.a, me.lvl, ctx.profile.username, true, time, Math.min(1, me.speed / 120), me.hp, false, false, null, me.riders);
       g.globalAlpha = 1;
     }
     for (const b of balls) drawBall(b, cam, w, h);
@@ -1726,6 +2092,7 @@ function mountGame(el, ctx, leave) {
       g.globalAlpha = 1;
     }
     drawFog(cam, w, h);
+    if (mission) { const sx = mission.x - cam.x + w / 2, sy = mission.y - cam.y + h / 2; if (sx < -120 || sy < -120 || sx > w + 120 || sy > h + 120) drawDropOff(cam, w, h, time); }
     drawMinimap();
   }
 
@@ -1747,7 +2114,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, get mission() { return mission; }, get rescued() { return rescued; } };
 
   return () => {
     running = false;

@@ -9,7 +9,6 @@
 //
 //   BARNAQULE_KINDS        how many kinds there are (they appear at random)
 //   barnaquleSprites()     [{ canvas, url, w, h, baseY }] one per kind
-//   barnaquleCluster()     a heap of them (for getting lots at once)
 // ============================================================
 
 const SCALE = 3;                 // sprite pixels per game pixel (sharp on big screens)
@@ -191,25 +190,4 @@ export function barnaquleSprites() {
     return { canvas, url: canvas.toDataURL(), w: W, h: H, cx: CX, cy: CY };
   });
   return sprites;
-}
-
-// A heap of Barnaqules, for getting more than 3 at once
-let cluster = null;
-export function barnaquleCluster() {
-  if (cluster) return cluster;
-  const list = barnaquleSprites();
-  const CW = 96, CH = 76;
-  const canvas = document.createElement('canvas');
-  canvas.width = CW * SCALE;
-  canvas.height = CH * SCALE;
-  const g = canvas.getContext('2d');
-  g.scale(SCALE, SCALE);
-  // back row first, then the front ones overlapping them
-  const heap = [[0, 22, 20, 0.62], [3, 50, 16, 0.66], [2, 74, 21, 0.6], [1, 34, 38, 0.72], [4, 64, 37, 0.7], [0, 49, 52, 0.8]];
-  for (const [kind, x, y, s] of heap) {
-    const sp = list[kind % list.length];
-    g.drawImage(sp.canvas, x - sp.cx * s, y - sp.cy * s, sp.w * s, sp.h * s);
-  }
-  cluster = { canvas, url: canvas.toDataURL(), w: CW, h: CH };
-  return cluster;
 }
