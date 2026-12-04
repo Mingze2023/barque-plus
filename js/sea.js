@@ -13,7 +13,8 @@
 // updates like ship positions). Firestore would use up its free daily
 // writes in minutes. If the Realtime Database can't be reached you can
 // still sail, alone.
-//   sea/players/{uid}   { name, x, y, a, lvl, hp, cr, t } where each ship is now (cr: castaways aboard)
+//   sea/players/{uid}   { name, x, y, a, lvl, hp, cr, say, t } where each ship is now
+//                        (cr: castaways aboard; say: what it's saying, words joined by |)
 //   sea/taken/{slot}    { g, uid }                  who got each Barnaqule
 //   sea/best/{uid}      { name, best, lvl }         high scores
 //   sea/shots/{uid}     { n, x, y, a, lvl, t }      your latest cannon volley
@@ -106,6 +107,14 @@ const PIRATE_SEND_EVERY = 200;                       // ms between pirate positi
 const VIEW_DEFAULT = { vw: 600, vh: 420 };           // half a screen, if a player hasn't said
 const STALE = 12000;             // a ship that hasn't updated in this long is gone
 
+// ---------- Speaking ----------
+// The only things you can say (press C, or the Speak button). Each button is
+// one word; up to SAY_MAX of them chain in one bubble, which clears SAY_MS
+// after the last one. database.rules.json only accepts these words.
+const SAYINGS = ['GG', 'Follow', 'Me', 'You', 'Attack', 'Level Up', 'Pirate'];
+const SAY_MAX = 4;
+const SAY_MS = 3000;
+
 // ---------- Seeded random numbers (the same for everyone) ----------
 function rng(seed) {
   let a = seed >>> 0;
@@ -189,13 +198,19 @@ function generationOf(slot, now) {
   return Math.floor((now + (slot * LIFETIME) / SLOTS) / LIFETIME);
 }
 
+// ---------- Objectives ----------
+// Every objective (somewhere you have to get to: castaways to pick up, an
+// island to take them to, and anything added later) lasts this long. If
+// nobody gets there in time, it's gone.
+const OBJECTIVE_MS = 60000;      // 1 minute
+
 // ---------- Castaways (the same for everyone) ----------
 // CAMP_SLOTS groups can be stranded at once, each on its own share of the
-// islands. Each slot gets a new group every CAMP_LIFE: it waits CAMP_SHOWN,
-// then (if nobody came) it's gone until the next one.
+// islands. Each slot gets a new group every CAMP_LIFE: it waits CAMP_SHOWN
+// (one objective's time), then (if nobody came) it's gone until the next one.
 const CAMP_SLOTS = 3;
-const CAMP_LIFE = 150000;        // 2.5 minutes
-const CAMP_SHOWN = 120000;       // stranded for 2 minutes of that
+const CAMP_LIFE = 90000;         // a new group every 1.5 minutes
+const CAMP_SHOWN = OBJECTIVE_MS; // stranded for 1 minute of that
 const RESCUE_MIN = 5;            // Barnaqules for bringing them in
 const RESCUE_MAX = 10;
 const campShift = (slot) => (slot * CAMP_LIFE) / CAMP_SLOTS;
@@ -300,6 +315,7 @@ function mountLobby(el, ctx, enter) {
           <p><strong>W</strong> / <strong>↑</strong> sail · <strong>A D</strong> / <strong>← →</strong> turn · <strong>S</strong> / <strong>↓</strong> slow down</p>
           <p>or hold the mouse button to sail toward the pointer.</p>
           <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
+          <p><strong>C</strong> or the Speak button: say something to the other ships</p>
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
           <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
           <p>${LEVEL_STEP} Barnaqules for a bigger, faster ship, then ${LEVEL_STEP} more for each level after (${[2, 3, 4].map((l) => needFor(l + 1) - needFor(l)).join(', ')}…): ${MAX_LEVEL} levels, each with more health and more cannons. Sink, and you start again at level 1.</p>
@@ -369,6 +385,12 @@ function mountGame(el, ctx, leave) {
       <canvas class="sea-minimap" id="seaMini" width="150" height="150"></canvas>
       <div class="sea-levelup" id="seaLevelUp"></div>
       <div class="sea-flyers" id="seaFlyers"></div>
+      <div class="sea-speak" id="seaSpeak" hidden>
+        ${SAYINGS.map((w) => `<button type="button" data-say="${w}">${w}</button>`).join('')}
+      </div>
+      <button type="button" class="sea-speak-btn" id="seaSpeakBtn" title="Speak (C)">
+        <svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Speak <kbd>C</kbd>
+      </button>
     </div>`;
 
   const canvas = el.querySelector('#seaCanvas');
@@ -381,6 +403,12 @@ function mountGame(el, ctx, leave) {
 
   // ----- state -----
   let mission = null;          // castaways aboard: { people, island, ang, R, x, y } where to take them
+  // Your own objectives, each { expires, fail() }. Add any new kind with
+  // startObjective() and it runs out after OBJECTIVE_MS like the rest.
+  const objectives = new Set();
+  let words = [];              // what you're saying (the speech bubble)
+  let saidAt = 0;
+  let bubbleBorn = 0;
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
   const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
@@ -393,6 +421,8 @@ function mountGame(el, ctx, leave) {
     }
     me.voyage += 1;   // Barnaqules still flying from the last voyage don't count
     mission = null;
+    objectives.clear();
+    words = [];
     Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
@@ -441,6 +471,7 @@ function mountGame(el, ctx, leave) {
     const k = e.key.toLowerCase();
     if (k === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     if (e.target.closest && e.target.closest('input, textarea')) return;
+    if (k === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSpeak(); return; }
     if (GAME_KEYS.includes(k)) {
       keys.add(k);
       e.preventDefault();
@@ -458,6 +489,30 @@ function mountGame(el, ctx, leave) {
   canvas.addEventListener('pointerup', () => { pointer = null; });
   canvas.addEventListener('pointercancel', () => { pointer = null; });
   el.querySelector('#seaLeave').addEventListener('click', leave);
+
+  // ----- speaking -----
+  const speakPanel = el.querySelector('#seaSpeak');
+  const speakBtn = el.querySelector('#seaSpeakBtn');
+  function toggleSpeak() {
+    speakPanel.hidden = !speakPanel.hidden;
+    speakBtn.classList.toggle('on', !speakPanel.hidden);
+  }
+  speakBtn.addEventListener('click', () => { toggleSpeak(); speakBtn.blur(); });
+  speakPanel.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-say]');
+    if (!b) return;
+    say(b.dataset.say);
+    b.blur();   // so Space still fires the cannons
+  });
+  // Adds a word to your bubble; a full bubble (or an old one) starts again
+  function say(word) {
+    if (me.dead || !SAYINGS.includes(word)) return;
+    const t = performance.now();
+    if (words.length >= SAY_MAX || t - saidAt >= SAY_MS) { words = []; bubbleBorn = t; }
+    words.push(word);
+    saidAt = t;
+    sendPosition(true);
+  }
   el.querySelector('#sunkLeave').addEventListener('click', leave);
   el.querySelector('#sunkAgain').addEventListener('click', () => {
     setSail();
@@ -491,11 +546,16 @@ function mountGame(el, ctx, leave) {
         if (uid === ctx.profile.uid || !p || typeof p.x !== 'number') continue;
         if (p.t && t - p.t > STALE) continue;
         const o = others.get(uid);
+        const said = typeof p.say === 'string' ? p.say : '';
+        // a new bubble (not just another word on the same one) pops up
+        const newBubble = said && (!o || !o.said || !said.startsWith(o.said));
         if (o) {
           if (o.tx !== p.x || o.ty !== p.y) o.movedAt = performance.now();
+          o.said = said;
+          if (newBubble) o.bubbleBorn = performance.now();
           Object.assign(o, { name: p.name, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, cr: p.cr || 0, vw: p.vw, vh: p.vh, seen: performance.now() });
         }
-        else others.set(uid, { name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, cr: p.cr || 0, vw: p.vw, vh: p.vh, seen: performance.now() });
+        else others.set(uid, { said, bubbleBorn: performance.now(), name: p.name, x: p.x, y: p.y, a: p.a, tx: p.x, ty: p.y, ta: p.a, lvl: p.lvl || 1, hp: p.hp, cr: p.cr || 0, vw: p.vw, vh: p.vh, seen: performance.now() });
       }
       for (const uid of [...others.keys()]) if (!all[uid]) others.delete(uid);
       showStatus();
@@ -566,6 +626,7 @@ function mountGame(el, ctx, leave) {
       lvl: me.lvl,
       hp: me.hp,
       cr: me.riders,
+      say: words.length ? words.join('|') : null,
       vw: Math.round(box.clientWidth / 2),   // half the view, so pirates know when you can see them
       vh: Math.round(box.clientHeight / 2),
       t: net.api.serverTimestamp(),
@@ -691,6 +752,8 @@ function mountGame(el, ctx, leave) {
     me.speed = 0;
     me.riders = 0;           // the castaways are lost with the ship
     mission = null;
+    objectives.clear();
+    words = [];
     effects.push({ kind: 'sinking', x: me.x, y: me.y, a: me.a, lvl: me.lvl, born: performance.now() });
     if (net) net.api.remove(net.myRef).catch(() => {});
     updateHud();
@@ -1055,7 +1118,8 @@ function mountGame(el, ctx, leave) {
       if (boarding.has(`${slot}:${gen}`)) continue;
       const c = campAt(slot, gen);
       if (!c) continue;
-      c.fade = Math.max(0, Math.min(1, age / 1500, (CAMP_SHOWN - age) / 1500));
+      c.left = CAMP_SHOWN - age;
+      c.fade = Math.max(0, Math.min(1, age / 1500, c.left / 1500));
       list.push(c);
     }
     return list;
@@ -1096,10 +1160,36 @@ function mountGame(el, ctx, leave) {
     }
   }
 
+  function startObjective(o) {
+    o.expires = performance.now() + OBJECTIVE_MS;
+    objectives.add(o);
+    return o;
+  }
+  const secondsLeft = (o) => Math.max(0, Math.ceil((o.expires - performance.now()) / 1000));
+  let shownSeconds = -1;
+  function checkObjectives() {
+    const t = performance.now();
+    for (const o of [...objectives]) {
+      if (t >= o.expires) { objectives.delete(o); o.fail(); }
+    }
+    // the countdown in the HUD
+    if (mission && secondsLeft(mission) !== shownSeconds) { shownSeconds = secondsLeft(mission); updateHud(); }
+  }
+
   function takeAboard(c) {
     if (me.dead || me.riders || !running) return;
     me.riders = c.people;
-    mission = { people: c.people, ...pickDropOff(c.island) };
+    const m = { people: c.people, ...pickDropOff(c.island) };
+    // too slow: they jump off and swim for it, and the flag is gone
+    m.fail = () => {
+      if (mission !== m) return;
+      me.riders = 0;
+      mission = null;
+      showBanner('Too late! They swam off');
+      updateHud();
+      sendPosition(true);
+    };
+    mission = startObjective(m);
     showBanner(c.people === 1 ? 'Castaway aboard!' : `${c.people} castaways aboard!`);
     updateHud();
     sendPosition(true);
@@ -1122,6 +1212,7 @@ function mountGame(el, ctx, leave) {
   function deliver() {
     const n = RESCUE_MIN + Math.floor(Math.random() * (RESCUE_MAX - RESCUE_MIN + 1));
     effects.push({ kind: 'ashore', x: mission.x, y: mission.y, ang: mission.ang, people: mission.people, born: performance.now() });
+    objectives.delete(mission);
     me.riders = 0;
     mission = null;
     showBanner(`Rescued! +${n}`);
@@ -1240,7 +1331,10 @@ function mountGame(el, ctx, leave) {
     el.querySelector('#hudHpBar').style.width = `${(me.hp / MAX_HP[me.lvl]) * 100}%`;
     const quest = el.querySelector('#hudMission');
     quest.hidden = !mission;
-    if (mission) quest.innerHTML = `<span class="sea-flag-dot"></span>${mission.people === 1 ? '1 castaway' : `${mission.people} castaways`} aboard: sail to the green flag`;
+    if (mission) {
+      const left = secondsLeft(mission);
+      quest.innerHTML = `<span class="sea-flag-dot"></span>${mission.people === 1 ? '1 castaway' : `${mission.people} castaways`} aboard: sail to the green flag <span class="sea-timer${left <= 10 ? ' low' : ''}">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</span>`;
+    }
     drawCannonMeter();
   }
   let meterState = '';
@@ -1270,6 +1364,7 @@ function mountGame(el, ctx, leave) {
     stepPirates(dt);
     updateBalls();
     if (me.reload > 0) { me.reload = Math.max(0, me.reload - dt); drawCannonMeter(); }
+    if (words.length && performance.now() - saidAt >= SAY_MS) { words = []; sendPosition(true); }
     if (me.dead) { glideOthers(dt); return; }
     if (keys.has(' ')) fire();   // hold Space to keep firing as the cannons reload
     const length = hullLength(me.lvl);
@@ -1328,6 +1423,7 @@ function mountGame(el, ctx, leave) {
       if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) collect(slot, gen);
     }
     checkRescue();
+    checkObjectives();
 
     glideOthers(dt);
     sendPosition(false);
@@ -1613,6 +1709,7 @@ function mountGame(el, ctx, leave) {
       // a "!" bubble beside them, on the sea side (clear of the camp)
       const [bx, byBase] = campPoint(c, sx, sy, 0, 24);
       const by = byBase - 8 + Math.sin(time / 300) * 3;
+      if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
       g.fillStyle = '#ffd23f';
       g.strokeStyle = '#7a4b10';
       g.lineWidth = 2;
@@ -1660,6 +1757,41 @@ function mountGame(el, ctx, leave) {
     g.strokeStyle = 'rgba(10, 40, 20, 0.7)';
     g.lineWidth = 2;
     g.beginPath(); g.moveTo(16, 0); g.lineTo(-8, -11); g.lineTo(-3, 0); g.lineTo(-8, 11); g.closePath(); g.fill(); g.stroke();
+    g.restore();
+  }
+
+  // A speech bubble above a ship
+  function drawBubble(x, y, lvl, list, born) {
+    if (!list.length) return;
+    const text = list.join(' ');
+    const top = y - (Math.max(460, VIEW_H[lvl]) / 2) * SHIP_SCALE[lvl] - 6;   // just above the ship, whichever way it points
+    g.save();
+    g.font = '800 14px Inter, system-ui, sans-serif';
+    const bw = g.measureText(text).width + 20;
+    const bh = 26;
+    const p = Math.min(1, (performance.now() - born) / 220);
+    const sc = p < 1 ? 0.5 + 0.5 * (1 + 2.2 * Math.pow(p - 1, 3) + 1.2 * Math.pow(p - 1, 2)) : 1;   // pops in
+    g.translate(x, top);
+    g.scale(sc, sc);
+    const r = 10, x0 = -bw / 2, y0 = -bh - 8;
+    g.beginPath();
+    g.moveTo(x0 + r, y0);
+    g.arcTo(x0 + bw, y0, x0 + bw, y0 + bh, r);
+    g.arcTo(x0 + bw, y0 + bh, x0, y0 + bh, r);
+    g.lineTo(6, y0 + bh); g.lineTo(0, 0); g.lineTo(-6, y0 + bh);   // the tail
+    g.arcTo(x0, y0 + bh, x0, y0, r);
+    g.arcTo(x0, y0, x0 + bw, y0, r);
+    g.closePath();
+    g.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    g.shadowColor = 'rgba(0, 20, 35, 0.35)';
+    g.shadowBlur = 8;
+    g.shadowOffsetY = 2;
+    g.fill();
+    g.shadowColor = 'transparent';
+    g.fillStyle = '#17364a';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text, 0, y0 + bh / 2 + 1);
     g.restore();
   }
 
@@ -1999,7 +2131,8 @@ function mountGame(el, ctx, leave) {
     const pulse = 1 + Math.sin(performance.now() / 250) * 0.15;
     for (const c of activeCamps()) {
       const x = ISLAND_LIST[c.island].x * s, y = ISLAND_LIST[c.island].y * s;
-      mg.globalAlpha = c.fade;
+      // blinks in its last 10 seconds
+      mg.globalAlpha = c.fade * (c.left < 10000 ? 0.35 + 0.65 * Math.abs(Math.sin(performance.now() / 160)) : 1);
       mg.fillStyle = '#ffd23f';
       mg.strokeStyle = '#7a4b10';
       mg.lineWidth = 1.2;
@@ -2076,6 +2209,9 @@ function mountGame(el, ctx, leave) {
     for (const b of balls) drawBall(b, cam, w, h);
     drawEffects(cam, w, h, time);
     life.drawSky(g, cam, w, h, time);
+    // speech bubbles, above everything at sea
+    for (const o of others.values()) if (o.said) drawBubble(o.x - cam.x + w / 2, o.y - cam.y + h / 2, o.lvl, o.said.split('|'), o.bubbleBorn || 0);
+    if (!me.dead) drawBubble(w / 2, h / 2, me.lvl, words, bubbleBorn);
     // "-1" when you're hit
     for (let i = popped.length - 1; i >= 0; i--) {
       const p = popped[i];
@@ -2114,7 +2250,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, get mission() { return mission; }, get rescued() { return rescued; } };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get rescued() { return rescued; } };
 
   return () => {
     running = false;

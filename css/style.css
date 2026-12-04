@@ -1741,3 +1741,31 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 .sea-help strong.castaway-word {
   display: inline-block; width: 1.2em; text-align: center; border-radius: 50%; background: #ffd23f; color: #5a2e08;
 }
+
+/* The speak table (C, or the button in the bottom left) */
+.sea-speak-btn {
+  position: absolute; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 7px;
+  padding: 8px 12px; border: none; border-radius: 10px; cursor: pointer;
+  background: rgba(10, 30, 45, 0.6); color: #fff; font: inherit; font-weight: 700; backdrop-filter: blur(4px);
+}
+.sea-speak-btn:hover { background: rgba(10, 30, 45, 0.8); }
+.sea-speak-btn.on { background: rgba(255, 224, 138, 0.9); color: #17364a; }
+.sea-speak-btn svg { width: 18px; height: 18px; fill: currentColor; }
+.sea-speak-btn kbd {
+  font: inherit; font-size: 0.7rem; padding: 0 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.22);
+}
+.sea-speak-btn.on kbd { background: rgba(23, 54, 74, 0.15); }
+.sea-speak {
+  position: absolute; left: 14px; bottom: 60px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+  padding: 10px; border-radius: 12px; background: rgba(10, 30, 45, 0.42); backdrop-filter: blur(4px);
+  animation: sea-fade-in 0.15s ease-out;
+}
+.sea-speak[hidden] { display: none; }
+.sea-speak button {
+  min-width: 92px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem;
+}
+.sea-speak button:hover { background: rgba(255, 255, 255, 0.28); }
+.sea-speak button:active { transform: scale(0.95); }
+.sea-timer { margin-left: 4px; padding: 0 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.25); color: #fff; font-variant-numeric: tabular-nums; }
+.sea-timer.low { background: #c8402f; }
