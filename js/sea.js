@@ -68,6 +68,7 @@ const VIEW_H = [0, 580, 580, 580, 580, 680, 800, 640];
 const HULL = [0, 300, 300, 300, 400, 460, 480, 440];
 const hullLength = (lvl) => HULL[lvl] * SHIP_SCALE[lvl];   // px
 const beam = (lvl) => 180 * SHIP_SCALE[lvl];                // px, roughly the hull's width
+const shipRadius = (lvl) => hullLength(lvl) * 0.32 + beam(lvl) * 0.18;   // for ships bumping into each other
 const SEND_EVERY = 120;          // ms between position updates
 
 // ---------- Speed: bigger ships are faster but turn more slowly ----------
@@ -410,7 +411,7 @@ function mountGame(el, ctx, leave) {
   let saidAt = 0;
   let bubbleBorn = 0;
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
     // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
@@ -423,11 +424,15 @@ function mountGame(el, ctx, leave) {
     mission = null;
     objectives.clear();
     words = [];
-    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
   const balls = [];            // cannonballs in the air (everyone's)
   const effects = [];          // splashes, hits, smoke
+  let lastWakeTime = 0;
+  const foam = [];             // wake splashes behind the ships (world positions)
+  const wakeTimers = new Map();  // ship -> time until its next splash
+  const bumpedAt = new Map();    // ship -> when we last bumped it
   const lastVolley = {};       // uid -> the last volley number we've seen
   const life = makeSeaLife({ islands: ISLAND_LIST, islandRadiusAt, inWater: (x, y, pad) => !onIsland(x, y, pad) && x > EDGE + pad && y > EDGE + pad && x < WORLD - EDGE - pad && y < WORLD - EDGE - pad });
   const others = new Map();   // uid -> { name, x, y, a, lvl, tx, ty, ta, seen }
@@ -1392,8 +1397,35 @@ function mountGame(el, ctx, leave) {
     else if (throttle < 0) me.speed = Math.max(0, me.speed - 320 * dt);
     else me.speed = Math.max(0, me.speed - 90 * dt);
 
-    let nx = me.x + Math.cos(me.a) * me.speed * dt;
-    let ny = me.y + Math.sin(me.a) * me.speed * dt;
+    let nx = me.x + Math.cos(me.a) * me.speed * dt + me.kx * dt;
+    let ny = me.y + Math.sin(me.a) * me.speed * dt + me.ky * dt;
+    // the push from bumping another ship dies away
+    const fadeKick = Math.exp(-4 * dt);
+    me.kx *= fadeKick;
+    me.ky *= fadeKick;
+    // other ships (and pirates): if you touch, you both bounce back a little.
+    // Ships are treated as circles; each player's computer bounces its own ship.
+    const myR = shipRadius(me.lvl);
+    const bump = (ox, oy, olvl, key) => {
+      const dx = nx - ox, dy = ny - oy;
+      const d = Math.hypot(dx, dy) || 0.01;
+      const min = myR + shipRadius(olvl);
+      if (d >= min) return;
+      const ux = dx / d, uy = dy / d;
+      nx = ox + ux * min;            // out of the overlap
+      ny = oy + uy * min;
+      const t = performance.now();
+      if (t - (bumpedAt.get(key) || 0) > 300) {
+        bumpedAt.set(key, t);
+        const kick = 110 + me.speed * 0.5;
+        me.kx += ux * kick;
+        me.ky += uy * kick;
+        me.speed *= 0.35;
+        splashBurst(ox + ux * shipRadius(olvl), oy + uy * shipRadius(olvl), 14);
+      }
+    };
+    for (const [uid, o] of others) bump(o.x, o.y, o.lvl, uid);
+    for (const [id, pr] of pirates) if (!pr.sunk) bump(pr.x, pr.y, pr.lvl, `p${id}`);
     // islands: slide around them
     const r = beam(me.lvl) * 0.55 + length * 0.12;
     for (const isl of ISLAND_LIST) {
@@ -1622,18 +1654,35 @@ function mountGame(el, ctx, leave) {
     g.fill();
     g.restore();
   }
-  // SOS written in white stones
-  function drawSOS(x, y, s) {
+  // SOS dug into the ground: dark trenches with a shadowed edge and a
+  // lighter lip, and little heaps of the dirt that was dug out
+  function drawSOS(x, y, s, seed) {
+    const r = rng(seed);
     g.save();
-    g.font = `900 ${Math.round(22 * s)}px Inter, system-ui, sans-serif`;
+    g.font = `900 ${Math.round(26 * s)}px Inter, system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.lineJoin = 'round';
-    g.lineWidth = 3;
-    g.strokeStyle = 'rgba(90, 80, 68, 0.75)';
-    g.strokeText('SOS', x, y);
-    g.fillStyle = '#f6f2e8';
+    // heaps of dug-out dirt around the letters
+    const tw = g.measureText('SOS').width;
+    for (let k = 0; k < 9; k++) {
+      const px = x + (r() - 0.5) * (tw + 16 * s);
+      const py = y + (r() < 0.5 ? -1 : 1) * (12 + r() * 6) * s;
+      const pr = (1.6 + r() * 2) * s;
+      // a lumpy little heap: a few clods together
+      const clods = [[0, 0, 1], [pr * 0.9, pr * 0.2, 0.7], [-pr * 0.8, pr * 0.3, 0.6], [pr * 0.2, -pr * 0.5, 0.55]];
+      g.fillStyle = 'rgba(70, 50, 25, 0.22)';
+      for (const [cx, cy, cs] of clods) { g.beginPath(); g.arc(px + cx + 1, py + cy + 1.2, pr * cs, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = '#9c7a4c';
+      for (const [cx, cy, cs] of clods) { g.beginPath(); g.arc(px + cx, py + cy, pr * cs, 0, Math.PI * 2); g.fill(); }
+      g.fillStyle = 'rgba(255, 238, 200, 0.3)';
+      g.beginPath(); g.arc(px - pr * 0.25, py - pr * 0.35, pr * 0.45, 0, Math.PI * 2); g.fill();
+    }
+    g.fillStyle = 'rgba(255, 238, 200, 0.75)';   // the sunlit lip on the far side
+    g.fillText('SOS', x + 1.6, y + 1.6);
+    g.fillStyle = '#4f3a20';                     // the shadowed wall
     g.fillText('SOS', x, y);
+    g.fillStyle = '#7d5f38';                     // the floor of the trench
+    g.fillText('SOS', x + 1.1, y + 1.1);
     g.restore();
   }
   // A lean-to: a roof of leaves on sticks
@@ -1699,7 +1748,7 @@ function mountGame(el, ctx, leave) {
       if (sx < -150 || sy < -150 || sx > w + 150 || sy > h + 150) continue;
       g.globalAlpha = c.fade;
       const inland = -Math.min(38, c.R * 0.16);
-      if (c.sos) { const [x, y] = campPoint(c, sx, sy, 0, inland * 1.7); drawSOS(x, y, Math.max(0.6, Math.min(1, c.R / 170))); }
+      if (c.sos) { const [x, y] = campPoint(c, sx, sy, 0, inland * 1.7); drawSOS(x, y, Math.max(0.6, Math.min(1, c.R / 170)), c.look + 11); }
       if (c.shelter) { const [x, y] = campPoint(c, sx, sy, 30, inland); drawShelter(x, y, c.ang); }
       if (c.fire) { const [x, y] = campPoint(c, sx, sy, -28, inland * 0.8); drawFire(x, y, time); }
       for (let k = 0; k < c.people; k++) {
@@ -1795,30 +1844,99 @@ function mountGame(el, ctx, leave) {
     g.restore();
   }
 
+  // ----- wakes -----
+  // Moving ships throw up splashes at the back and along the sides. Each one
+  // drifts out, spreads and fades away, so a fast ship leaves a long trail.
+  function spawnWake(key, x, y, a, lvl, moving, dt) {
+    if (moving < 0.05) return;
+    let wait = (wakeTimers.get(key) || 0) - dt;
+    const length = hullLength(lvl);
+    const every = 0.024 / Math.max(0.3, moving);
+    const cos = Math.cos(a), sin = Math.sin(a);
+    while (wait <= 0) {
+      wait += every;
+      const grow = 0.7 + length / 220;
+      for (const side of [-1, 1]) {
+        // at the back corners: a few drops, pushed outward and left behind
+        const drops = 1 + Math.floor(Math.random() * 2);
+        for (let k = 0; k < drops; k++) {
+          const back = -length * (0.3 + Math.random() * 0.14);
+          const out = side * beam(lvl) * (0.12 + Math.random() * 0.26);
+          const spread = side * (10 + Math.random() * 34) * moving;
+          foam.push({
+            x: x + cos * back - sin * out,
+            y: y + sin * back + cos * out,
+            vx: -sin * spread - cos * (6 + Math.random() * 14),
+            vy: cos * spread - sin * (6 + Math.random() * 14),
+            born: performance.now(),
+            life: 700 + Math.random() * 1100 + length * 4,
+            size: (0.9 + Math.random() * 2.4) * grow,
+          });
+        }
+      }
+      // churned white water right behind the stern
+      const back = -length * (0.42 + Math.random() * 0.1);
+      const out = (Math.random() - 0.5) * beam(lvl) * 0.3;
+      foam.push({
+        x: x + cos * back - sin * out, y: y + sin * back + cos * out,
+        vx: (Math.random() - 0.5) * 16, vy: (Math.random() - 0.5) * 16,
+        born: performance.now(), life: 500 + Math.random() * 600, size: (2.2 + Math.random() * 2.5) * grow, churn: true,
+      });
+      // spray thrown off the bow now and then, when going fast
+      if (moving > 0.6 && Math.random() < 0.35) {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const fwd = length * 0.3;
+        const out = side * beam(lvl) * 0.3;
+        foam.push({
+          x: x + cos * fwd - sin * out, y: y + sin * fwd + cos * out,
+          vx: -sin * side * 40, vy: cos * side * 40,
+          born: performance.now(), life: 500 + Math.random() * 400, size: 1.2 + Math.random() * 1.5,
+        });
+      }
+    }
+    wakeTimers.set(key, wait);
+    if (foam.length > 900) foam.splice(0, foam.length - 900);
+  }
+  // A ring of spray (ships bumping into each other)
+  function splashBurst(x, y, n) {
+    for (let k = 0; k < n; k++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 30 + Math.random() * 60;
+      foam.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, born: performance.now(), life: 600 + Math.random() * 500, size: 1.5 + Math.random() * 2.5 });
+    }
+  }
+  function drawFoam(cam, w, h, dt) {
+    const t = performance.now();
+    let keep = 0;
+    for (const f of foam) {
+      const p = (t - f.born) / f.life;
+      if (p >= 1) continue;
+      foam[keep++] = f;
+      const slow = Math.exp(-2.5 * dt);
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      f.vx *= slow; f.vy *= slow;
+      const sx = f.x - cam.x + w / 2, sy = f.y - cam.y + h / 2;
+      if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) continue;
+      // a bright splash that spreads into a soft patch of foam and fades
+      const r = f.size * (1 + p * (f.churn ? 1.4 : 2.4));
+      const a = p < 0.25 ? 0.85 - p * 1.2 : 0.55 * (1 - p) * (1 - p) + 0.02;
+      g.fillStyle = `rgba(255, 255, 255, ${a * (f.churn ? 0.7 : 1)})`;
+      g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill();
+      if (p > 0.25 && !f.churn) {
+        g.strokeStyle = `rgba(235, 248, 255, ${0.25 * (1 - p)})`;
+        g.lineWidth = 0.8;
+        g.stroke();
+      }
+    }
+    foam.length = keep;
+  }
+
   function drawShip(x, y, a, lvl, name, mine, time, moving = 1, hp = null, blink = false, pirate = false, maxHp = null, riders = 0) {
     const img = pirate ? pirateImages[lvl] : shipImages[lvl];
     const length = hullLength(lvl);
     const scale = SHIP_SCALE[lvl];
     g.save();
     g.translate(x, y);
-    // wake: two foamy lines spreading out behind, while moving
-    if (moving > 0.05) {
-      g.save();
-      g.rotate(a);
-      g.lineCap = 'round';
-      for (const side of [-1, 1]) {
-        const grad = g.createLinearGradient(-length * 0.3, 0, -length * 1.5, 0);
-        grad.addColorStop(0, `rgba(255,255,255,${0.55 * moving})`);
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        g.strokeStyle = grad;
-        g.lineWidth = 3 + length / 40;
-        g.beginPath();
-        g.moveTo(-length * 0.3, side * length * 0.12);
-        g.quadraticCurveTo(-length * 0.9, side * (length * 0.24 + Math.sin(time / 260) * 2), -length * 1.5, side * length * 0.42);
-        g.stroke();
-      }
-      g.restore();
-    }
     g.save();
     g.rotate(a + Math.PI / 2);                // pictures point up; a = 0 means east
     g.rotate(Math.sin(time / 700 + x) * 0.02);
@@ -2171,6 +2289,16 @@ function mountGame(el, ctx, leave) {
     drawIslands(cam, w, h, time);
     life.drawLand(g, cam, w, h, time);
     drawCamps(cam, w, h, time);
+    // wakes: new splashes behind each moving ship, then all of them
+    const frameDt = Math.min(0.05, (time - (lastWakeTime || time)) / 1000);
+    lastWakeTime = time;
+    for (const [id, pr] of pirates) if (!pr.sunk) spawnWake(`p${id}`, pr.x, pr.y, pr.a, pr.lvl, 0.8, frameDt);
+    for (const [uid, o] of others) {
+      const moving = Math.min(1, Math.hypot(o.tx - o.x, o.ty - o.y) / 6 + (o.movedAt && performance.now() - o.movedAt < 400 ? 1 : 0));
+      spawnWake(uid, o.x, o.y, o.a, o.lvl, moving, frameDt);
+    }
+    if (!me.dead) spawnWake('me', me.x, me.y, me.a, me.lvl, Math.min(1, me.speed / maxSpeedOf(me.lvl)), frameDt);
+    drawFoam(cam, w, h, frameDt);
     if (mission) { const sx = mission.x - cam.x + w / 2, sy = mission.y - cam.y + h / 2; if (!(sx < -120 || sy < -120 || sx > w + 120 || sy > h + 120)) drawDropOff(cam, w, h, time); }
     // Barnaqules on screen
     const t = now();
