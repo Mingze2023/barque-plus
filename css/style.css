@@ -1819,3 +1819,10 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 .sea-hud-gear::before { content: '\25CE\00a0'; color: #ff9f43; }
 .sea-hud-gear[hidden] { display: none; }
 .sea-help strong.market-word { padding: 0 5px; border-radius: 4px; background: repeating-linear-gradient(90deg, #e8473c 0 6px, #fff6e6 6px 12px); color: #3b2a08; }
+
+/* TEMPORARY developer button (+10 Barnaqules), editors only */
+.sea-dev {
+  position: absolute; left: 14px; top: 62px; padding: 6px 10px; border: 1px dashed #ffd23f; border-radius: 8px;
+  background: rgba(10, 30, 45, 0.6); color: #ffd23f; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+}
+.sea-dev:hover { background: rgba(10, 30, 45, 0.85); }

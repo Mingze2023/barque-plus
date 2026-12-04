@@ -382,6 +382,7 @@ function mountGame(el, ctx, leave) {
     <div class="sea-game" id="seaGame">
       <canvas id="seaCanvas"></canvas>
       <button class="sea-leave" id="seaLeave">← Leave the Sea</button>
+      ${ctx.profile.isEditor ? '<button type="button" class="sea-dev" id="seaDev" title="Developer testing (editors only): +10 Barnaqules, not counted in high scores">+10 (dev)</button>' : ''}
       <div class="sea-hud" id="seaHud">
         <div class="sea-hud-row"><span class="sea-hud-icon barnaqule-icon" id="hudIcon"></span><span class="sea-hud-label">Barnaqules</span><strong id="hudCount">0</strong></div>
         <div class="sea-hud-row"><span class="sea-hud-label">Ship Level</span><strong id="hudLevel">1</strong><span class="sea-hud-max">/ ${MAX_LEVEL}</span></div>
@@ -449,7 +450,7 @@ function mountGame(el, ctx, leave) {
   let shop = null;             // the market whose window is open
   let shopClosedFor = null;    // the market you closed the window for (until you sail away)
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, hasNet: false, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, hasNet: false, free: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
     // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
@@ -464,7 +465,7 @@ function mountGame(el, ctx, leave) {
     words = [];
     hauls.clear();
     if (shop) closeShop();
-    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, hasNet: false, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, hasNet: false, free: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
   const balls = [];            // cannonballs in the air (everyone's)
@@ -535,6 +536,15 @@ function mountGame(el, ctx, leave) {
   canvas.addEventListener('pointerup', () => { pointer = null; });
   canvas.addEventListener('pointercancel', () => { pointer = null; });
   el.querySelector('#seaLeave').addEventListener('click', leave);
+  // TEMPORARY, for developer testing (editors only): +10 Barnaqules.
+  // Delete this and the #seaDev button above when you're done testing.
+  const devBtn = el.querySelector('#seaDev');
+  if (devBtn) devBtn.addEventListener('click', () => {
+    devBtn.blur();
+    if (me.dead) return;
+    me.free += 10;
+    gain(10);
+  });
 
   // ----- speaking -----
   const speakPanel = el.querySelector('#seaSpeak');
@@ -1505,8 +1515,9 @@ function mountGame(el, ctx, leave) {
 
   let savedBest = 0;   // the best already sent to the database this voyage
   function saveBest() {
-    if (me.count <= best) return;
-    best = me.count;
+    const score = me.count - me.free;   // free (dev button) Barnaqules don't count
+    if (score <= best) return;
+    best = score;
     try { localStorage.setItem(`barque.seaBest.${ctx.profile.uid}`, String(best)); } catch (e) { /* ignore */ }
     sendBest();
   }
