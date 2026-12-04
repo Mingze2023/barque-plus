@@ -1769,3 +1769,53 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 .sea-speak button:active { transform: scale(0.95); }
 .sea-timer { margin-left: 4px; padding: 0 5px; border-radius: 5px; background: rgba(0, 0, 0, 0.25); color: #fff; font-variant-numeric: tabular-nums; }
 .sea-timer.low { background: #c8402f; }
+
+/* The market window */
+.sea-market {
+  --stand: #e8473c; --stand-dark: #9b2a22;
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 360px; z-index: 6;
+  padding: 0 16px 14px; border-radius: 14px; overflow: hidden;
+  background: rgba(10, 30, 45, 0.88); color: #fff; backdrop-filter: blur(4px);
+  box-shadow: 0 12px 40px rgba(0, 10, 20, 0.5); animation: sea-fade-in 0.15s ease-out;
+}
+.sea-market[hidden] { display: none; }
+/* a striped awning along the top */
+.sea-market::before {
+  content: ''; display: block; height: 22px; margin: 0 -16px 10px;
+  background: repeating-linear-gradient(90deg, var(--stand) 0 30px, #fff6e6 30px 60px);
+  border-bottom: 3px solid var(--stand-dark);
+}
+.sea-market h3 { margin: 0 0 4px; font-size: 1.2rem; }
+.sea-market-note { margin: 0 0 10px; font-size: 0.78rem; opacity: 0.8; line-height: 1.35; }
+.sea-market-close {
+  position: absolute; right: 8px; top: 28px; width: 28px; height: 28px; border: none; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15); color: #fff; font-size: 1.2rem; line-height: 1; cursor: pointer;
+}
+.sea-market-close:hover { background: rgba(255, 255, 255, 0.3); }
+.sea-market-items { display: grid; gap: 8px; }
+.sea-market-item {
+  display: grid; grid-template-columns: 40px 1fr auto; gap: 10px; align-items: center;
+  padding: 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.08);
+}
+.sea-market-item strong { display: block; font-size: 0.95rem; }
+.sea-market-item small { display: block; font-size: 0.75rem; opacity: 0.8; line-height: 1.3; }
+.sea-market-item button {
+  display: flex; align-items: center; gap: 4px; padding: 6px 10px; border: none; border-radius: 8px; cursor: pointer;
+  background: #ffd23f; color: #3b2a08; font: inherit; font-weight: 800;
+}
+.sea-market-item button:hover:not(:disabled) { background: #ffe27a; }
+.sea-market-item button:disabled { background: rgba(255, 255, 255, 0.2); color: rgba(255, 255, 255, 0.6); cursor: not-allowed; }
+.sea-price-icon { width: 20px; height: 18px; background: center / contain no-repeat; }
+.sea-market-pic { width: 40px; height: 40px; border-radius: 8px; background: rgba(255, 255, 255, 0.1) center / 30px no-repeat; }
+.sea-market-pic-net {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Ccircle cx='15' cy='15' r='11'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23c)' stroke='%23f5ebd2' stroke-width='1.2'%3E%3Cpath d='M-5 0l40 40M0-5l40 40M-10 5l40 40M5-10l40 40M-15 10l40 40M10-15l40 40M35 0L-5 40M30-5L-10 35M40 5L0 45M25-10L-15 30M45 10L5 50M20-15L-20 25'/%3E%3C/g%3E%3Ccircle cx='15' cy='15' r='11' fill='none' stroke='%238b6a3e' stroke-width='2'/%3E%3Cg fill='%23ff9f43'%3E%3Ccircle cx='15' cy='4' r='2'/%3E%3Ccircle cx='26' cy='15' r='2'/%3E%3Ccircle cx='15' cy='26' r='2'/%3E%3Ccircle cx='4' cy='15' r='2'/%3E%3C/g%3E%3C/svg%3E");
+}
+.sea-market-pic-repair {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3E%3Cpath d='M15 26s-10-6-10-13a5.5 5.5 0 0 1 10-3 5.5 5.5 0 0 1 10 3c0 7-10 13-10 13z' fill='%23ef5a4a'/%3E%3Cpath d='M11 15h8M15 11v8' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+.sea-market-msg { margin: 8px 0 0; font-size: 0.8rem; color: #ffb4a8; min-height: 0; }
+.sea-market-msg:empty { display: none; }
+.sea-hud-gear { margin-top: 8px; font-size: 0.75rem; font-weight: 700; color: #ffd9a8; }
+.sea-hud-gear::before { content: '\25CE\00a0'; color: #ff9f43; }
+.sea-hud-gear[hidden] { display: none; }
+.sea-help strong.market-word { padding: 0 5px; border-radius: 4px; background: repeating-linear-gradient(90deg, #e8473c 0 6px, #fff6e6 6px 12px); color: #3b2a08; }

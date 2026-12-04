@@ -4,8 +4,8 @@
 // The tab shows the high scores and an "Enter the Sea" button. In the sea you
 // are a ship seen from above; the camera follows you around a large ocean
 // with islands, walled in by fog. Collect the Barnaqules floating on the
-// water. Level 2 takes 5, and each level after needs 5 more than the last
-// (5, 10, 15, ...): 7 levels, pictures in game/ships/. Each voyage starts
+// water. Level 2 takes 5, and each level after needs more (LEVEL_COST):
+// 7 levels, pictures in game/ships/. Each voyage starts
 // again at level 1. Barnaqules you get pop up on your ship and fly to the
 // counter in the corner; the pictures are in barnaqules.js.
 //
@@ -58,7 +58,9 @@ const ISLANDS = 16;
 const SEED = 405;                // change to get a different map
 const SLOTS = 110;               // Barnaqules floating at once (at most)
 const LIFETIME = 60000;          // each one drifts off after a minute, and a new one appears
-const LEVEL_STEP = 5;            // level 2 takes 5 Barnaqules, level 3 then 10 more, level 4 15 more...
+// Barnaqules to go from each level to the next (index = the level you're at).
+// Spending at a market takes Barnaqules off your progress, so it's a trade-off.
+const LEVEL_COST = [0, 5, 10, 20, 30, 45, 60];
 const MAX_LEVEL = 7;
 // Ship sizes by level. SHIP_SCALE: screen pixels per picture unit (sets the
 // width). The pictures (game/ships/) are 460 units wide and VIEW_H tall; the
@@ -201,7 +203,7 @@ function generationOf(slot, now) {
 
 // ---------- Objectives ----------
 // Every objective (somewhere you have to get to: castaways to pick up, an
-// island to take them to, and anything added later) lasts this long. If
+// island to take them to, a market, and anything added later) lasts this long. If
 // nobody gets there in time, it's gone.
 const OBJECTIVE_MS = 60000;      // 1 minute
 
@@ -214,6 +216,18 @@ const CAMP_LIFE = 90000;         // a new group every 1.5 minutes
 const CAMP_SHOWN = OBJECTIVE_MS; // stranded for 1 minute of that
 const RESCUE_MIN = 5;            // Barnaqules for bringing them in
 const RESCUE_MAX = 10;
+// Markets: a pop-up stand that takes the place of a group of castaways.
+// Buying anything packs it up for everyone (it's claimed in sea/rescued).
+const MARKET_CHANCE = 0.35;
+const MARKET_ITEMS = [
+  { id: 'net', name: 'Fishing net', cost: 10, about: 'Pulls in Barnaqules that float near your ship, without touching them. Lasts until you sink.' },
+  { id: 'repair', name: 'Repairs', cost: 15, about: 'Fixes your ship back to full health.' },
+];
+// stand colours: [awning, second stripe, trim]
+const MARKET_COLORS = [
+  ['#e8473c', '#fff6e6', '#9b2a22'], ['#2f7fd6', '#ffd23f', '#1d4f8a'], ['#3dbb6b', '#fff6e6', '#21703e'],
+  ['#9b5bd6', '#ff9f43', '#5e3290'], ['#19b5b0', '#ff7aa8', '#0f6e6b'],
+];
 const campShift = (slot) => (slot * CAMP_LIFE) / CAMP_SLOTS;
 const campGenerationOf = (slot, t) => Math.floor((t + campShift(slot)) / CAMP_LIFE);
 const campAge = (slot, t) => (((t + campShift(slot)) % CAMP_LIFE) + CAMP_LIFE) % CAMP_LIFE;
@@ -225,9 +239,13 @@ function campAt(slot, gen) {
   const isl = ISLAND_LIST[island];
   const ang = r() * Math.PI * 2;
   const R = islandRadiusAt(isl, ang);
+  // some of these are markets instead (their own random numbers, so the
+  // castaways' places stay the same)
+  const market = rng(hash(SEED, 9002, slot, gen))() < MARKET_CHANCE;
   const people = 1 + Math.floor(r() * 3);       // 1 to 3 of them
   const kit = 1 + Math.floor(r() * 7);           // any mix of campfire, SOS and shelter (at least one)
   return {
+    kind: market ? 'market' : 'castaways',
     slot, gen, island, ang, R,
     x: isl.x + Math.cos(ang) * R * 0.86,         // on the beach
     y: isl.y + Math.sin(ang) * R * 0.86,
@@ -253,8 +271,8 @@ function loadShipImages() {
     shipImages[lvl] = img;
   }
 }
-// Barnaqules needed in all to reach a level: 0, 5, 15, 30, 50, 75, 105
-const needFor = (lvl) => LEVEL_STEP * lvl * (lvl - 1) / 2;
+// Barnaqules needed in all to reach a level
+const needFor = (lvl) => LEVEL_COST.slice(1, lvl).reduce((a, b) => a + b, 0);   // 0, 5, 15, 35, 65, 110, 170
 function levelFor(count) {
   let lvl = 1;
   while (lvl < MAX_LEVEL && count >= needFor(lvl + 1)) lvl += 1;
@@ -318,8 +336,9 @@ function mountLobby(el, ctx, enter) {
           <p><strong>Space</strong> fire the cannons (level 3 and up) · hold to keep firing</p>
           <p><strong>C</strong> or the Speak button: say something to the other ships</p>
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
+          <p>A <strong class="market-word">market</strong> on the map: sail up to it to buy a fishing net or repairs (spending Barnaqules slows your next level). Once someone buys, it packs up.</p>
           <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
-          <p>${LEVEL_STEP} Barnaqules for a bigger, faster ship, then ${LEVEL_STEP} more for each level after (${[2, 3, 4].map((l) => needFor(l + 1) - needFor(l)).join(', ')}…): ${MAX_LEVEL} levels, each with more health and more cannons. Sink, and you start again at level 1.</p>
+          <p>Collect Barnaqules for a bigger, faster ship: ${LEVEL_COST.slice(1).join(', ')} for each level in turn (${MAX_LEVEL} levels, each with more health and more cannons). Sink, and you start again at level 1.</p>
         </div>
       </section>
     </div>
@@ -370,6 +389,7 @@ function mountGame(el, ctx, leave) {
         <div class="sea-hud-row sea-hud-hp"><span class="sea-hud-label">Health</span><span class="sea-hp-text" id="hudHp"></span></div>
         <div class="sea-hud-bar hp"><span id="hudHpBar"></span></div>
         <div class="sea-hud-cannons" id="hudCannons"></div>
+        <div class="sea-hud-gear" id="hudGear" hidden></div>
         <div class="sea-hud-mission" id="hudMission" hidden></div>
       </div>
       <div class="sea-sunk" id="seaSunk" hidden>
@@ -386,6 +406,20 @@ function mountGame(el, ctx, leave) {
       <canvas class="sea-minimap" id="seaMini" width="150" height="150"></canvas>
       <div class="sea-levelup" id="seaLevelUp"></div>
       <div class="sea-flyers" id="seaFlyers"></div>
+      <div class="sea-market" id="seaMarket" hidden>
+        <button type="button" class="sea-market-close" id="seaMarketClose" title="Close (Esc)">×</button>
+        <h3>Market</h3>
+        <p class="sea-market-note">Buying anything packs up the stand for everyone. What you spend comes off your progress to the next level.</p>
+        <div class="sea-market-items">
+          ${MARKET_ITEMS.map((it) => `
+            <div class="sea-market-item">
+              <span class="sea-market-pic sea-market-pic-${it.id}"></span>
+              <div><strong>${it.name}</strong><small>${it.about}</small></div>
+              <button type="button" data-buy="${it.id}"><span class="sea-price-icon"></span>${it.cost}</button>
+            </div>`).join('')}
+        </div>
+        <p class="sea-market-msg" id="seaMarketMsg"></p>
+      </div>
       <div class="sea-speak" id="seaSpeak" hidden>
         ${SAYINGS.map((w) => `<button type="button" data-say="${w}">${w}</button>`).join('')}
       </div>
@@ -401,6 +435,7 @@ function mountGame(el, ctx, leave) {
   const status = el.querySelector('#seaStatus');
   const box = el.querySelector('#seaGame');
   el.querySelector('#hudIcon').style.backgroundImage = `url(${barnaquleSprites()[0].url})`;
+  el.querySelectorAll('.sea-price-icon').forEach((i) => { i.style.backgroundImage = `url(${barnaquleSprites()[0].url})`; });
 
   // ----- state -----
   let mission = null;          // castaways aboard: { people, island, ang, R, x, y } where to take them
@@ -410,8 +445,11 @@ function mountGame(el, ctx, leave) {
   let words = [];              // what you're saying (the speech bubble)
   let saidAt = 0;
   let bubbleBorn = 0;
+  const hauls = new Map();     // "slot:g" -> Barnaqules your fishing net is pulling in
+  let shop = null;             // the market whose window is open
+  let shopClosedFor = null;    // the market you closed the window for (until you sail away)
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
-  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
+  const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, hasNet: false, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
     // start somewhere open, anywhere on the sea
     const r = rng(Date.now());
@@ -424,7 +462,9 @@ function mountGame(el, ctx, leave) {
     mission = null;
     objectives.clear();
     words = [];
-    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
+    hauls.clear();
+    if (shop) closeShop();
+    Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, hasNet: false, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
   const balls = [];            // cannonballs in the air (everyone's)
@@ -477,6 +517,7 @@ function mountGame(el, ctx, leave) {
     if (k === ' ' && document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();
     if (e.target.closest && e.target.closest('input, textarea')) return;
     if (k === 'c' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) { toggleSpeak(); return; }
+    if (k === 'escape' && shop) { closeShop(); return; }
     if (GAME_KEYS.includes(k)) {
       keys.add(k);
       e.preventDefault();
@@ -759,6 +800,8 @@ function mountGame(el, ctx, leave) {
     mission = null;
     objectives.clear();
     words = [];
+    hauls.clear();
+    closeShop();
     effects.push({ kind: 'sinking', x: me.x, y: me.y, a: me.a, lvl: me.lvl, born: performance.now() });
     if (net) net.api.remove(net.myRef).catch(() => {});
     updateHud();
@@ -1134,13 +1177,165 @@ function mountGame(el, ctx, leave) {
 
   function checkRescue() {
     if (me.dead) return;
+    const here = activeCamps().filter((c) => c.fade > 0.5 && Math.hypot(c.x - me.x, c.y - me.y) < shoreReach(c.R));
+    // markets: the window opens when you get there, and closes when you leave
+    const stall = here.find((c) => c.kind === 'market');
+    const stallKey = stall ? `${stall.slot}:${stall.gen}` : null;
+    if (shopClosedFor && shopClosedFor !== stallKey) shopClosedFor = null;
+    if (shop && shop.key !== stallKey && !shop.buying) closeShop();
+    if (stall && !shop && shopClosedFor !== stallKey) openShop(stall);
     if (mission) {
       if (Math.hypot(mission.x - me.x, mission.y - me.y) < shoreReach(mission.R)) deliver();
       return;
     }
     if (boarding.size) return;   // still waiting to hear if we got the last group
-    for (const c of activeCamps()) {
-      if (c.fade > 0.5 && Math.hypot(c.x - me.x, c.y - me.y) < shoreReach(c.R)) { board(c); return; }
+    const group = here.find((c) => c.kind === 'castaways');
+    if (group) board(group);
+  }
+
+  // ============================================================
+  // Markets
+  // ============================================================
+  const shopBox = el.querySelector('#seaMarket');
+  function openShop(c) {
+    shop = { key: `${c.slot}:${c.gen}`, camp: c, buying: false };
+    const [awning, , trim] = MARKET_COLORS[c.look % MARKET_COLORS.length];
+    shopBox.style.setProperty('--stand', awning);
+    shopBox.style.setProperty('--stand-dark', trim);
+    el.querySelector('#seaMarketMsg').textContent = '';
+    shopBox.hidden = false;
+    refreshShop();
+  }
+  function closeShop() {
+    if (!shop) return;
+    shopClosedFor = shop.key;
+    shop = null;
+    shopBox.hidden = true;
+  }
+  el.querySelector('#seaMarketClose').addEventListener('click', (e) => { closeShop(); e.currentTarget.blur(); });
+  shopBox.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-buy]');
+    if (!b) return;
+    b.blur();   // so Space still fires
+    buy(b.dataset.buy);
+  });
+  // which buttons can be pressed, and why not
+  function refreshShop() {
+    if (!shop) return;
+    for (const it of MARKET_ITEMS) {
+      const b = shopBox.querySelector(`button[data-buy="${it.id}"]`);
+      const why = whyNot(it);
+      b.disabled = Boolean(why) || shop.buying;
+      b.title = why || `Buy for ${it.cost} Barnaqules`;
+    }
+  }
+  function whyNot(it) {
+    if (it.id === 'net' && me.hasNet) return 'You already have one';
+    if (it.id === 'repair' && me.hp >= MAX_HP[me.lvl]) return 'Your ship is already at full health';
+    if (me.shown < it.cost) return `You need ${it.cost - me.shown} more Barnaqules`;
+    return '';
+  }
+  function buy(id) {
+    const it = MARKET_ITEMS.find((x) => x.id === id);
+    if (!shop || !it || whyNot(it) || shop.buying) return;
+    const c = shop.camp;
+    shop.buying = true;
+    refreshShop();
+    const done = () => {
+      rescued[c.slot] = { g: c.gen, uid: ctx.profile.uid };   // the stand packs up
+      if (me.dead || me.shown < it.cost) { closeShop(); return; }
+      me.count -= it.cost;
+      me.shown -= it.cost;
+      if (it.id === 'net') me.hasNet = true;
+      if (it.id === 'repair') me.hp = MAX_HP[me.lvl];
+      showBanner(`${it.name}!`);
+      closeShop();
+      shopClosedFor = null;
+      updateHud();
+      sendPosition(true);
+    };
+    if (net && connected) {
+      net.api.runTransaction(net.api.ref(net.db, `sea/rescued/${c.slot}`), (cur) => {
+        if (cur && typeof cur.g === 'number' && cur.g >= c.gen) return undefined;   // someone bought first
+        return { g: c.gen, uid: ctx.profile.uid };
+      }).then((res) => {
+        if (res.committed) done();
+        else { el.querySelector('#seaMarketMsg').textContent = 'Too late: someone else bought something and the stand packed up.'; setTimeout(closeShop, 1500); }
+      }).catch((e) => { pirateFail(e); done(); });
+    } else {
+      done();
+      if (net) net.api.set(net.api.ref(net.db, `sea/rescued/${c.slot}`), { g: c.gen, uid: ctx.profile.uid }).catch(() => {});
+    }
+  }
+
+  // ----- the fishing net -----
+  // Barnaqules near (not touching) your ship get netted: the net flies out,
+  // wraps round one, and pulls it in.
+  const HAUL_MS = 750;
+  const netReach = () => hullLength(me.lvl) * 0.4 + 16 + 120;
+  function checkNet() {
+    if (!me.hasNet || me.dead) return;
+    const t = now();
+    const reach = netReach();
+    for (let slot = 0; slot < SLOTS && hauls.size < 3; slot++) {
+      const gen = generationOf(slot, t);
+      const key = `${slot}:${gen}`;
+      if (hauls.has(key) || claiming.has(key) || (taken[slot] && taken[slot].g >= gen)) continue;
+      const b = barnaquleAt(slot, gen);
+      if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) {
+        hauls.set(key, { slot, gen, start: performance.now(), x: b.x, y: b.y, kind: b.kind, spin: b.spin });
+      }
+    }
+    for (const [key, h] of hauls) {
+      if (taken[h.slot] && taken[h.slot].g >= h.gen && !claiming.has(key)) { hauls.delete(key); continue; }   // someone else got it
+      if (performance.now() - h.start >= HAUL_MS) { hauls.delete(key); collect(h.slot, h.gen); }
+    }
+  }
+  function drawHauls(cam, w, h, time) {
+    for (const hl of hauls.values()) {
+      const p = Math.min(1, (performance.now() - hl.start) / HAUL_MS);
+      const shipX = w / 2, shipY = h / 2;
+      const bx = hl.x - cam.x + w / 2, by = hl.y - cam.y + h / 2;
+      // first the net flies out (0-35%), then it's pulled in with the Barnaqule
+      const out = Math.min(1, p / 0.35);
+      const back = p < 0.35 ? 0 : (p - 0.35) / 0.65;
+      const ease = back * back * (3 - 2 * back);
+      const nx = p < 0.35 ? shipX + (bx - shipX) * out : bx + (shipX - bx) * ease;
+      const ny = p < 0.35 ? shipY + (by - shipY) * out - Math.sin(out * Math.PI) * 30 : by + (shipY - by) * ease;
+      // the rope
+      g.strokeStyle = 'rgba(120, 85, 45, 0.9)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(shipX, shipY);
+      g.quadraticCurveTo((shipX + nx) / 2, (shipY + ny) / 2 + 12, nx, ny);
+      g.stroke();
+      // fades out as it comes aboard
+      g.globalAlpha = 1 - Math.max(0, (ease - 0.85) / 0.15);
+      // the Barnaqule: floating until the net reaches it, then caught
+      if (p >= 0.35) drawBarnaqule(nx, ny, hl.spin, hl.kind, time);
+      else drawBarnaqule(bx, by, hl.spin, hl.kind, time);
+      // the net: a round mesh with floats around the edge
+      const rad = 8 + 10 * Math.min(1, out * 1.3);
+      g.save();
+      g.beginPath();
+      g.arc(nx, ny, rad, 0, Math.PI * 2);
+      g.clip();
+      g.strokeStyle = 'rgba(245, 235, 210, 0.85)';
+      g.lineWidth = 1;
+      for (let k = -rad; k <= rad; k += 5) {
+        g.beginPath(); g.moveTo(nx + k - rad, ny - rad); g.lineTo(nx + k + rad, ny + rad); g.stroke();
+        g.beginPath(); g.moveTo(nx + k + rad, ny - rad); g.lineTo(nx + k - rad, ny + rad); g.stroke();
+      }
+      g.restore();
+      g.strokeStyle = '#8b6a3e';
+      g.lineWidth = 1.6;
+      g.beginPath(); g.arc(nx, ny, rad, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#ff9f43';
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + time / 900;
+        g.beginPath(); g.arc(nx + Math.cos(a) * rad, ny + Math.sin(a) * rad, 1.8, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 1;
     }
   }
 
@@ -1334,6 +1529,9 @@ function mountGame(el, ctx, leave) {
     el.querySelector('#hudBar').parentElement.title = top ? 'Top level!' : `${needFor(me.lvl + 1) - me.shown} more to level ${me.lvl + 1}`;
     el.querySelector('#hudHp').textContent = `${me.hp} / ${MAX_HP[me.lvl]}`;
     el.querySelector('#hudHpBar').style.width = `${(me.hp / MAX_HP[me.lvl]) * 100}%`;
+    const gear = el.querySelector('#hudGear');
+    gear.hidden = !me.hasNet;
+    gear.textContent = 'Fishing net';
     const quest = el.querySelector('#hudMission');
     quest.hidden = !mission;
     if (mission) {
@@ -1452,10 +1650,12 @@ function mountGame(el, ctx, leave) {
       const gen = generationOf(slot, t);
       if (taken[slot] && taken[slot].g >= gen) continue;
       const b = barnaquleAt(slot, gen);
-      if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) collect(slot, gen);
+      if (b && Math.abs(b.x - me.x) < reach && Math.abs(b.y - me.y) < reach && Math.hypot(b.x - me.x, b.y - me.y) < reach) { hauls.delete(`${slot}:${gen}`); collect(slot, gen); }
     }
     checkRescue();
+    checkNet();
     checkObjectives();
+    if (shop) refreshShop();
 
     glideOthers(dt);
     sendPosition(false);
@@ -1741,12 +1941,89 @@ function mountGame(el, ctx, leave) {
     const ox = Math.cos(c.ang), oy = Math.sin(c.ang);
     return [sx - oy * u + ox * v, sy + ox * u + oy * v];
   }
+  // A pop-up market stand: a striped awning over a counter of goods, a
+  // shopkeeper behind it, and a pennant on top. Colours vary (MARKET_COLORS).
+  function drawMarket(c, sx, sy, time) {
+    const [awning, stripe, trim] = MARKET_COLORS[c.look % MARKET_COLORS.length];
+    const inland = -Math.min(30, c.R * 0.12);
+    const [x, y] = campPoint(c, sx, sy, 0, inland);
+    const W2 = 26, D = 20;
+    g.save();
+    g.translate(x, y);
+    g.scale(1.35, 1.35);
+    g.fillStyle = 'rgba(10, 30, 20, 0.28)';
+    g.fillRect(-W2 + 4, -D + 6, W2 * 2, D * 2);
+    // the counter, with goods on it
+    g.fillStyle = '#b07a43';
+    g.fillRect(-W2 + 2, 6, W2 * 2 - 4, 12);
+    g.strokeStyle = '#6b4424';
+    g.lineWidth = 1.2;
+    g.strokeRect(-W2 + 2, 6, W2 * 2 - 4, 12);
+    const goods = ['#ff6b5e', '#ffd23f', '#7bc86c', '#ff9f43', '#c77dd8', '#4a90d9'];
+    for (let k = 0; k < 6; k++) {
+      g.fillStyle = goods[(k + c.look) % goods.length];
+      g.beginPath(); g.arc(-W2 + 8 + k * 8, 11 + (k % 2) * 3, 2.6, 0, Math.PI * 2); g.fill();
+    }
+    // the striped awning, with a scalloped front edge
+    for (let k = 0; k < 6; k++) {
+      g.fillStyle = k % 2 ? stripe : awning;
+      g.fillRect(-W2 + (k * W2 * 2) / 6, -D, (W2 * 2) / 6 + 0.5, D);
+      g.beginPath();
+      g.arc(-W2 + ((k + 0.5) * W2 * 2) / 6, 0, W2 / 6, 0, Math.PI);
+      g.fill();
+    }
+    g.strokeStyle = trim;
+    g.lineWidth = 1.5;
+    g.strokeRect(-W2, -D, W2 * 2, D);
+    // the shopkeeper beside the counter, waving you over
+    drawPerson(W2 + 7, 10, c.look + 2, time);
+    // a pennant on top
+    g.strokeStyle = '#5a3a22';
+    g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(0, -D); g.lineTo(0, -D - 16); g.stroke();
+    const wave = Math.sin(time / 220) * 2;
+    g.fillStyle = stripe === '#fff6e6' ? trim : stripe;
+    g.beginPath(); g.moveTo(0, -D - 16); g.quadraticCurveTo(7, -D - 15 + wave, 13, -D - 12); g.lineTo(0, -D - 9); g.closePath(); g.fill();
+    g.restore();
+  }
+  // a little striped awning, for the minimap
+  function drawMarketIcon(c2, x, y, colors, size) {
+    const [awning, stripe, trim] = colors;
+    const w = 6 * size, h = 4.5 * size;
+    c2.fillStyle = '#ffffff';
+    c2.fillRect(x - w - 1.5, y - h - 1.5, w * 2 + 3, h * 2 + 3);
+    for (let k = 0; k < 4; k++) {
+      c2.fillStyle = k % 2 ? stripe : awning;
+      c2.fillRect(x - w + (k * w) / 2, y - h, w / 2 + 0.3, h);
+    }
+    c2.fillStyle = '#b07a43';
+    c2.fillRect(x - w, y + h * 0.2, w * 2, h * 0.8);
+    c2.strokeStyle = trim;
+    c2.lineWidth = 1;
+    c2.strokeRect(x - w, y - h, w * 2, h * 2);
+  }
+
   function drawCamps(cam, w, h, time) {
     for (const c of activeCamps()) {
       const sx = c.x - cam.x + w / 2;
       const sy = c.y - cam.y + h / 2;
       if (sx < -150 || sy < -150 || sx > w + 150 || sy > h + 150) continue;
       g.globalAlpha = c.fade;
+      if (c.kind === 'market') {
+        if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
+        drawMarket(c, sx, sy, time);
+        // a bubble with a Barnaqule in it, beside the stand
+        const [bx, byBase] = campPoint(c, sx, sy, 0, 26);
+        const by = byBase - 8 + Math.sin(time / 300) * 3;
+        g.fillStyle = '#ffffff';
+        g.strokeStyle = MARKET_COLORS[c.look % MARKET_COLORS.length][2];
+        g.lineWidth = 2;
+        g.beginPath(); g.arc(bx, by, 11, 0, Math.PI * 2); g.fill(); g.stroke();
+        const sp = barnaquleSprites()[0];
+        g.drawImage(sp.canvas, bx - 11, by - 11, 22, 22 * sp.h / sp.w);
+        g.globalAlpha = 1;
+        continue;
+      }
       const inland = -Math.min(38, c.R * 0.16);
       if (c.sos) { const [x, y] = campPoint(c, sx, sy, 0, inland * 1.7); drawSOS(x, y, Math.max(0.6, Math.min(1, c.R / 170)), c.look + 11); }
       if (c.shelter) { const [x, y] = campPoint(c, sx, sy, 30, inland); drawShelter(x, y, c.ang); }
@@ -2251,6 +2528,11 @@ function mountGame(el, ctx, leave) {
       const x = ISLAND_LIST[c.island].x * s, y = ISLAND_LIST[c.island].y * s;
       // blinks in its last 10 seconds
       mg.globalAlpha = c.fade * (c.left < 10000 ? 0.35 + 0.65 * Math.abs(Math.sin(performance.now() / 160)) : 1);
+      if (c.kind === 'market') {
+        drawMarketIcon(mg, x, y, MARKET_COLORS[c.look % MARKET_COLORS.length], 1);
+        mg.globalAlpha = 1;
+        continue;
+      }
       mg.fillStyle = '#ffd23f';
       mg.strokeStyle = '#7a4b10';
       mg.lineWidth = 1.2;
@@ -2306,7 +2588,7 @@ function mountGame(el, ctx, leave) {
       const gen = generationOf(slot, t);
       if (taken[slot] && taken[slot].g >= gen) continue;
       const b = barnaquleAt(slot, gen);
-      if (!b) continue;
+      if (!b || hauls.has(`${slot}:${gen}`)) continue;
       const sx = b.x - cam.x + w / 2;
       const sy = b.y - cam.y + h / 2;
       if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
@@ -2316,6 +2598,7 @@ function mountGame(el, ctx, leave) {
       drawBarnaqule(sx, sy, b.spin, b.kind, time);
       g.globalAlpha = 1;
     }
+    drawHauls(cam, w, h, time);
     for (const pr of pirates.values()) {
       if (pr.sunk) continue;
       const sx = pr.x - cam.x + w / 2;
@@ -2378,7 +2661,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get rescued() { return rescued; } };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
 
   return () => {
     running = false;
