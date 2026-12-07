@@ -279,20 +279,51 @@ export function makeSeaLife({ islands, islandRadiusAt, inWater }) {
     g.restore();
   }
 
+  // A shark's fin throws up little splashes on both sides as it cuts
+  // through the water; they drift apart and fade (like the ships' wakes,
+  // only smaller)
+  function sharkSplashes(a, dt) {
+    a.foam = a.foam || [];
+    a.splashWait = (a.splashWait || 0) - dt;
+    const cos = Math.cos(a.dir), sin = Math.sin(a.dir);
+    while (a.splashWait <= 0 && fadeOf(a, 1.2) > 0.2) {
+      a.splashWait += 0.045;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const back = -2 - Math.random() * 8;
+      const out = side * (2 + Math.random() * 3);
+      const push = side * (8 + Math.random() * 14);
+      a.foam.push({
+        x: a.x + cos * back - sin * out, y: a.y + sin * back + cos * out,
+        vx: -sin * push - cos * 6, vy: cos * push - sin * 6,
+        age: 0, life: 0.7 + Math.random() * 0.7, size: 0.8 + Math.random() * 1.4,
+      });
+    }
+    for (const p of a.foam) {
+      p.age += dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= Math.exp(-2.5 * dt); p.vy *= Math.exp(-2.5 * dt);
+    }
+    a.foam = a.foam.filter((p) => p.age < p.life);
+  }
+
   function drawShark(g, x, y, a, time) {
     const f = fadeOf(a, 1.2);
+    // its splashes (stored where they are on the sea)
+    for (const p of a.foam || []) {
+      const k = p.age / p.life;
+      g.fillStyle = `rgba(255, 255, 255, ${(k < 0.25 ? 0.8 : 0.55 * (1 - k)) * f})`;
+      g.beginPath();
+      g.arc(x + (p.x - a.x), y + (p.y - a.y), p.size * (1 + k * 1.8), 0, Math.PI * 2);
+      g.fill();
+    }
     g.save();
     g.translate(x, y);
     g.rotate(a.dir);
-    // wake
-    g.strokeStyle = `rgba(255,255,255,${0.45 * f})`;
-    g.lineWidth = 2;
+    // a little white crest where the fin cuts the water
+    g.fillStyle = `rgba(255, 255, 255, ${0.6 * f})`;
     g.beginPath();
-    g.moveTo(-4, -4);
-    g.quadraticCurveTo(-24, -10, -48, -18 + Math.sin(time / 200) * 2);
-    g.moveTo(-4, 4);
-    g.quadraticCurveTo(-24, 10, -48, 18 - Math.sin(time / 200) * 2);
-    g.stroke();
+    g.ellipse(9, 0, 3.5, 4.5 + Math.sin(time / 90) * 0.6, 0, 0, Math.PI * 2);
+    g.fill();
     // the fin seen from above, with its shadow under the water
     g.fillStyle = `rgba(20, 40, 55, ${0.35 * f})`;
     g.beginPath();
@@ -367,6 +398,7 @@ export function makeSeaLife({ islands, islandRadiusAt, inWater }) {
   }
 
   return {
+    animals,   // (for testing)
     update(dt, cam, w, h) {
       // seagulls: keep a few around
       while (gulls.length < 5) gulls.push(newGull(cam, w, h));
@@ -395,6 +427,7 @@ export function makeSeaLife({ islands, islandRadiusAt, inWater }) {
           const ny = a.y + Math.sin(a.dir) * a.speed * dt;
           if (inWater(nx, ny, 60)) { a.x = nx; a.y = ny; } else { a.dir += Math.PI * 0.6; }
         }
+        if (a.kind === 'shark') sharkSplashes(a, dt);
         if (a.age > a.life) animals.splice(i, 1);
       }
       // crabs on the islands near the screen

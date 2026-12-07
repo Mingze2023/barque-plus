@@ -1756,13 +1756,13 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 }
 .sea-speak-btn.on kbd { background: rgba(23, 54, 74, 0.15); }
 .sea-speak {
-  position: absolute; left: 14px; bottom: 60px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+  position: absolute; left: 14px; bottom: 60px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
   padding: 10px; border-radius: 12px; background: rgba(10, 30, 45, 0.42); backdrop-filter: blur(4px);
   animation: sea-fade-in 0.15s ease-out;
 }
 .sea-speak[hidden] { display: none; }
 .sea-speak button {
-  min-width: 92px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: pointer;
+  min-width: 78px; padding: 8px 10px; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 8px; cursor: pointer;
   background: rgba(255, 255, 255, 0.12); color: #fff; font: inherit; font-weight: 700; font-size: 0.9rem;
 }
 .sea-speak button:hover { background: rgba(255, 255, 255, 0.28); }

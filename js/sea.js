@@ -115,7 +115,7 @@ const STALE = 12000;             // a ship that hasn't updated in this long is g
 // The only things you can say (press C, or the Speak button). Each button is
 // one word; up to SAY_MAX of them chain in one bubble, which clears SAY_MS
 // after the last one. database.rules.json only accepts these words.
-const SAYINGS = ['GG', 'Follow', 'Me', 'You', 'Attack', 'Level Up', 'Pirate'];
+const SAYINGS = ['Hello', 'Bye', 'Yes', 'No', '?', 'GG', 'Follow', 'Me', 'You', 'Attack', 'Level Up', 'Pirate'];
 const SAY_MAX = 4;
 const SAY_MS = 3000;
 
@@ -2119,13 +2119,36 @@ function mountGame(el, ctx, leave) {
     g.beginPath(); g.moveTo(0, -D - 16); g.quadraticCurveTo(7, -D - 15 + wave, 13, -D - 12); g.lineTo(0, -D - 9); g.closePath(); g.fill();
     g.restore();
   }
-  // a market on the minimap: a small dot in the stand's colour with a white roof
+  // a market on the minimap: a little storefront (a scalloped awning over a
+  // shop with a door and a window), in white with the stand's colour
   function drawMarketIcon(c2, x, y, colors) {
+    c2.save();
+    c2.translate(x, y);
+    c2.lineJoin = 'round';
+    const shop = () => {
+      c2.beginPath();
+      // awning: wider at the bottom, with a scalloped edge
+      c2.moveTo(-3.6, -5.5); c2.lineTo(3.6, -5.5); c2.lineTo(5.5, -1.2);
+      for (let k = 0; k < 4; k++) { const cx = 4.125 - k * 2.75; c2.arc(cx, -1.2, 1.375, 0, Math.PI); }
+      c2.closePath();
+      c2.rect(-4.3, 0.4, 8.6, 5.1);   // the shop
+    };
+    shop();
+    c2.strokeStyle = 'rgba(5, 25, 40, 0.85)';
+    c2.lineWidth = 2;
+    c2.stroke();
+    c2.fillStyle = '#ffffff';
+    c2.fill();
+    // awning stripes in the stand's colour
     c2.fillStyle = colors[0];
-    c2.strokeStyle = '#ffffff';
-    c2.lineWidth = 1.2;
-    c2.beginPath(); c2.arc(x, y, 4.2, 0, Math.PI * 2); c2.fill(); c2.stroke();
-    c2.beginPath(); c2.moveTo(x - 2.4, y + 0.2); c2.lineTo(x, y - 2.2); c2.lineTo(x + 2.4, y + 0.2); c2.stroke();
+    for (const sx of [-2.8, 0.7, 4.1]) {
+      c2.beginPath(); c2.moveTo(sx - 1.6, -5.5); c2.lineTo(sx - 0.3, -5.5); c2.lineTo(sx + 0.4, -1.2); c2.lineTo(sx - 1.4, -1.2); c2.closePath(); c2.fill();
+    }
+    // door and window
+    c2.fillStyle = 'rgba(5, 25, 40, 0.9)';
+    c2.fillRect(-3, 2.2, 2.2, 3.3);
+    c2.fillRect(0.9, 2.2, 2.2, 1.9);
+    c2.restore();
   }
 
   function drawCamps(cam, w, h, time) {
@@ -2794,7 +2817,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, get fishing() { return fishing; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
+  box.__sea = { life, me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, get fishing() { return fishing; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
 
   return () => {
     running = false;
