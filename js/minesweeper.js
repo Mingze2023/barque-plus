@@ -1,9 +1,10 @@
 // ============================================================
-// The buried-treasure minigame: classic 8x8 Minesweeper with 10 mines.
+// The buried-treasure minigame: classic 8x8 Minesweeper, where the 10
+// "mines" are black barnacles.
 //
 // Left-click (or tap) to dig a square, right-click to plant a flag (or turn
-// on "Flag mode"). Your first dig is always safe. Dig every square that has
-// no mine to win; dig up a mine and you lose.
+// on "Flag mode"). Your first dig is always safe. Dig every square without a
+// black barnacle to win; dig one up and you lose.
 //
 //   startMinesweeper(box, done)   opens it inside box; done(won) is called
 //                                 at the end, after it has closed
@@ -14,14 +15,15 @@ const SIZE = 8;
 const MINES = 10;
 const NUMBER_COLORS = ['', '#1f5fd1', '#2e8b3e', '#d3322b', '#1b2f8a', '#8a1b1b', '#128a8a', '#222', '#777'];
 const FLAG = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 3v15" stroke="#3b2a18" stroke-width="2"/><path d="M7 3l9 4-9 4z" fill="#e8473c"/><rect x="3" y="17" width="8" height="2" rx="1" fill="#3b2a18"/></svg>';
-const MINE = '<svg viewBox="0 0 20 20" aria-hidden="true"><g stroke="#111" stroke-width="2" stroke-linecap="round"><path d="M10 2v16M2 10h16M4.5 4.5l11 11M15.5 4.5l-11 11"/></g><circle cx="10" cy="10" r="5.5" fill="#111"/><circle cx="8" cy="8" r="1.6" fill="#fff"/></svg>';
+// a black barnacle: a squat dark shell of ridged plates with an opening on top
+const MINE = '<svg viewBox="0 0 20 20" aria-hidden="true"><ellipse cx="10" cy="16.2" rx="8" ry="2.3" fill="rgba(0,0,0,.3)"/><path d="M2.8 15.5Q2 10 5.2 6.2h9.6Q18 10 17.2 15.5Q10 18.5 2.8 15.5z" fill="#1c1c22"/><path d="M5.2 6.2Q4.5 11 6 16.4M8.4 6.2Q8.2 11 8.8 17M11.6 6.2Q11.8 11 11.2 17M14.8 6.2Q15.5 11 14 16.4" stroke="#4a4a56" stroke-width="1.1" fill="none"/><ellipse cx="10" cy="6.2" rx="4.8" ry="1.9" fill="#3a3a46"/><ellipse cx="10" cy="6.4" rx="3.4" ry="1.2" fill="#050507"/><path d="M4 12Q4.6 9 6 7.4" stroke="#7a7a88" stroke-width=".9" fill="none" stroke-linecap="round"/></svg>';
 
 export function startMinesweeper(box, done) {
   const wrap = document.createElement('div');
   wrap.className = 'sea-mines';
   wrap.innerHTML = `
     <h3>Buried treasure</h3>
-    <p>Dig up every square without a mine. Numbers tell you how many mines touch that square.<br>
+    <p>Dig up every square without a black barnacle. Numbers tell you how many black barnacles touch that square.<br>
        <strong>Left-click</strong> to dig, <strong>right-click</strong> to plant a flag.</p>
     <div class="sea-mines-bar">
       <span class="sea-mines-left"></span>
@@ -96,7 +98,7 @@ export function startMinesweeper(box, done) {
 
   function draw() {
     const flags = cells.filter((x) => x.flag).length;
-    left.textContent = `Mines left: ${MINES - flags}`;
+    left.textContent = `Black barnacles left: ${MINES - flags}`;
     for (const x of cells) {
       x.el.classList.toggle('open', x.open);
       x.el.classList.toggle('boom', Boolean(x.boom));
@@ -113,7 +115,7 @@ export function startMinesweeper(box, done) {
     cell.boom = true;
     for (const x of cells) if (x.mine) x.open = true;
     draw();
-    msg.textContent = 'Boom! You dug up a mine.';
+    msg.textContent = 'You dug up a black barnacle!';
     msg.className = 'sea-mines-msg bad';
     setTimeout(() => finish(false), 1800);
   }

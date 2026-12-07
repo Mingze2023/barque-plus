@@ -49,6 +49,7 @@ import { makeSeaLife } from './sea-life.js';
 import { BARNAQULE_KINDS, barnaquleSprites } from './barnaqules.js';
 import { startFishing } from './fishing.js';
 import { startMinesweeper } from './minesweeper.js';
+import { makeKraken, KRAKEN_DAMAGE } from './kraken.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -227,8 +228,8 @@ const FISH_MIN = 15;
 const FISH_MAX = 25;
 // Buried treasure: an X on an island. Sail up to it to play Minesweeper
 // (js/minesweeper.js); clear it for TREASURE_MIN to TREASURE_MAX.
-const TREASURE_MIN = 15;
-const TREASURE_MAX = 25;
+const TREASURE_MIN = 30;
+const TREASURE_MAX = 50;
 // Markets: a pop-up stand on a beach. Buying anything packs it up for
 // everyone (it's claimed in sea/rescued).
 const MARKET_ITEMS = [
@@ -354,7 +355,8 @@ function mountLobby(el, ctx, enter) {
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
           <p>A <strong class="market-word">market</strong> on the map: sail up to it to buy a fishing net or repairs (spending Barnaqules slows your next level). Once someone buys, it packs up.</p>
           <p>A <strong class="fishing-word">!</strong> on the map is a fishing boat: sail up to it and lower a hook past the sea creatures to a treasure chest for ${FISH_MIN}–${FISH_MAX} Barnaqules.</p>
-          <p>A <strong class="treasure-word">!</strong> on the map is buried treasure: sail up to the X and clear the Minesweeper board for ${TREASURE_MIN}–${TREASURE_MAX} Barnaqules.</p>
+          <p>A <strong class="treasure-word">!</strong> on the map is buried treasure: sail up to the X and clear the Minesweeper board (without digging up a black barnacle) for ${TREASURE_MIN}–${TREASURE_MAX} Barnaqules.</p>
+          <p>If a dark shadow spreads on the water, sail away fast: it's the <strong>kraken</strong>.</p>
           <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
           <p>Collect Barnaqules for a bigger, faster ship: ${LEVEL_COST.slice(1).join(', ')} for each level in turn (${MAX_LEVEL} levels, each with more health and more cannons). Sink, and you start again at level 1.</p>
         </div>
@@ -496,7 +498,9 @@ function mountGame(el, ctx, leave) {
   const wakeTimers = new Map();  // ship -> time until its next splash
   const bumpedAt = new Map();    // ship -> when we last bumped it
   const lastVolley = {};       // uid -> the last volley number we've seen
-  const life = makeSeaLife({ islands: ISLAND_LIST, islandRadiusAt, inWater: (x, y, pad) => !onIsland(x, y, pad) && x > EDGE + pad && y > EDGE + pad && x < WORLD - EDGE - pad && y < WORLD - EDGE - pad });
+  const inOpenWater = (x, y, pad) => !onIsland(x, y, pad) && x > EDGE + pad && y > EDGE + pad && x < WORLD - EDGE - pad && y < WORLD - EDGE - pad;
+  const life = makeSeaLife({ islands: ISLAND_LIST, islandRadiusAt, inWater: inOpenWater });
+  const kraken = makeKraken({ SEED, WORLD, hash, rng, inWater: inOpenWater });   // the rare kraken (js/kraken.js)
   const others = new Map();   // uid -> { name, x, y, a, lvl, tx, ty, ta, seen }
   let taken = {};              // slot -> { g, uid }
   let rescued = {};            // castaway slot -> { g, uid }
@@ -814,6 +818,23 @@ function mountGame(el, ctx, leave) {
       }
     }
   }
+  // The kraken: its tentacles swat ships close by when they come up
+  function stepKraken() {
+    const ships = [];
+    if (!me.dead) ships.push({ key: 'me', x: me.x, y: me.y, r: shipRadius(me.lvl) });
+    for (const [uid, o] of others) ships.push({ key: uid, x: o.x, y: o.y, r: shipRadius(o.lvl || 1) });
+    for (const ev of kraken.near(now(), me.x, me.y, 1600)) {
+      for (const hit of kraken.step(ev, ships)) {
+        splashBurst(hit.x, hit.y, hit.key ? 22 : 12);
+        // only your own ship takes damage here; other players' computers do theirs
+        if (hit.key === 'me' && !me.dead && performance.now() > me.safeUntil) {
+          showBanner('Kraken!');
+          takeDamage(KRAKEN_DAMAGE);
+        }
+      }
+    }
+  }
+
   function takeDamage(damage) {
     me.hp = Math.max(0, me.hp - damage);
     popped.push({ x: me.x, y: me.y - 26, born: performance.now(), text: `-${damage}`, color: '#ff8a7a' });
@@ -1254,7 +1275,7 @@ function mountGame(el, ctx, leave) {
           showBanner(`Treasure! +${n}`);
           gain(n);
         } else {
-          showBanner(treasure ? 'Boom! No treasure' : 'No luck this time');
+          showBanner(treasure ? 'A black barnacle! No treasure' : 'No luck this time');
         }
       };
       const game = treasure ? startMinesweeper(box, ended) : startFishing(box, keys, ended);
@@ -1654,6 +1675,7 @@ function mountGame(el, ctx, leave) {
     updateBalls();
     if (me.reload > 0) { me.reload = Math.max(0, me.reload - dt); drawCannonMeter(); }
     if (words.length && performance.now() - saidAt >= SAY_MS) { words = []; sendPosition(true); }
+    stepKraken();
     if (me.dead) { glideOthers(dt); return; }
     if (fishing) {
       // fishing: the ship stays put until the game ends
@@ -2817,6 +2839,8 @@ function mountGame(el, ctx, leave) {
     }
     if (!me.dead) spawnWake('me', me.x, me.y, me.a, me.lvl, Math.min(1, me.speed / maxSpeedOf(me.lvl)), frameDt);
     drawFoam(cam, w, h, frameDt);
+    const krakens = kraken.near(now(), cam.x, cam.y, Math.max(w, h));
+    for (const ev of krakens) kraken.drawShadow(g, ev, ev.x - cam.x + w / 2, ev.y - cam.y + h / 2, time);
     if (mission) { const sx = mission.x - cam.x + w / 2, sy = mission.y - cam.y + h / 2; if (!(sx < -120 || sy < -120 || sx > w + 120 || sy > h + 120)) drawDropOff(cam, w, h, time); }
     // Barnaqules on screen
     const t = now();
@@ -2853,6 +2877,7 @@ function mountGame(el, ctx, leave) {
       drawShip(w / 2, h / 2, me.a, me.lvl, ctx.profile.username, true, time, Math.min(1, me.speed / 120), me.hp, false, false, null, me.riders);
       g.globalAlpha = 1;
     }
+    for (const ev of krakens) kraken.drawTentacles(g, ev, ev.x - cam.x + w / 2, ev.y - cam.y + h / 2, time);
     for (const b of balls) drawBall(b, cam, w, h);
     drawEffects(cam, w, h, time);
     life.drawSky(g, cam, w, h, time);
@@ -2897,7 +2922,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { life, me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, get fishing() { return fishing; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
+  box.__sea = { kraken, life, me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, get fishing() { return fishing; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
 
   return () => {
     running = false;
