@@ -47,6 +47,7 @@ import { esc } from './util.js';
 import { firebaseConfig, FIREBASE_VERSION } from './firebase-config.js';
 import { makeSeaLife } from './sea-life.js';
 import { BARNAQULE_KINDS, barnaquleSprites } from './barnaqules.js';
+import { startFishing } from './fishing.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -211,17 +212,23 @@ const OBJECTIVE_MS = 60000;      // 1 minute
 // CAMP_SLOTS groups can be stranded at once, each on its own share of the
 // islands. Each slot gets a new group every CAMP_LIFE: it waits CAMP_SHOWN
 // (one objective's time), then (if nobody came) it's gone until the next one.
-const CAMP_SLOTS = 3;
+// The kinds of quest. Each one is equally likely, and every kind adds a slot,
+// so adding a new kind makes quests turn up more often overall.
+const QUEST_KINDS = ['castaways', 'market', 'fishing'];
+const CAMP_SLOTS = QUEST_KINDS.length + 1;
 const CAMP_LIFE = 90000;         // a new group every 1.5 minutes
 const CAMP_SHOWN = OBJECTIVE_MS; // stranded for 1 minute of that
 const RESCUE_MIN = 5;            // Barnaqules for bringing them in
 const RESCUE_MAX = 10;
-// Markets: a pop-up stand that takes the place of a group of castaways.
-// Buying anything packs it up for everyone (it's claimed in sea/rescued).
-const MARKET_CHANCE = 0.35;
+// Fishing: a little boat near an island. Sail up to it to play the fishing
+// game (js/fishing.js); win it for FISH_MIN to FISH_MAX. Either way it's gone.
+const FISH_MIN = 10;
+const FISH_MAX = 20;
+// Markets: a pop-up stand on a beach. Buying anything packs it up for
+// everyone (it's claimed in sea/rescued).
 const MARKET_ITEMS = [
-  { id: 'net', name: 'Fishing net', cost: 10, about: 'Pulls in Barnaqules that float near your ship, without touching them. Lasts until you sink.' },
-  { id: 'repair', name: 'Repairs', cost: 15, about: 'Fixes your ship back to full health.' },
+  { id: 'net', name: 'Fishing net', cost: 20, about: 'Pulls in Barnaqules that float near your ship, one at a time, without touching them. Lasts until you sink.' },
+  { id: 'repair', name: 'Repairs', cost: 20, about: 'Fixes your ship back to full health.' },
 ];
 // stand colours: [awning, second stripe, trim]
 const MARKET_COLORS = [
@@ -239,19 +246,23 @@ function campAt(slot, gen) {
   const isl = ISLAND_LIST[island];
   const ang = r() * Math.PI * 2;
   const R = islandRadiusAt(isl, ang);
-  // some of these are markets instead (their own random numbers, so the
-  // castaways' places stay the same)
-  const market = rng(hash(SEED, 9002, slot, gen))() < MARKET_CHANCE;
+  // which kind of quest (its own random numbers, so the places stay the same)
+  const kind = QUEST_KINDS[Math.floor(rng(hash(SEED, 9002, slot, gen))() * QUEST_KINDS.length)];
   const people = 1 + Math.floor(r() * 3);       // 1 to 3 of them
   const kit = 1 + Math.floor(r() * 7);           // any mix of campfire, SOS and shelter (at least one)
-  return {
-    kind: market ? 'market' : 'castaways',
+  const quest = {
+    kind,
     slot, gen, island, ang, R,
     x: isl.x + Math.cos(ang) * R * 0.86,         // on the beach
     y: isl.y + Math.sin(ang) * R * 0.86,
     people, fire: Boolean(kit & 1), sos: Boolean(kit & 2), shelter: Boolean(kit & 4),
     look: Math.floor(r() * 1000),
   };
+  if (kind === 'fishing') {                      // the boat sits on the water, off the beach
+    quest.x = isl.x + Math.cos(ang) * (R + 80);
+    quest.y = isl.y + Math.sin(ang) * (R + 80);
+  }
+  return quest;
 }
 
 // ---------- Ship pictures ----------
@@ -337,6 +348,7 @@ function mountLobby(el, ctx, enter) {
           <p><strong>C</strong> or the Speak button: say something to the other ships</p>
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
           <p>A <strong class="market-word">market</strong> on the map: sail up to it to buy a fishing net or repairs (spending Barnaqules slows your next level). Once someone buys, it packs up.</p>
+          <p>A <strong class="fishing-word">!</strong> on the map is a fishing boat: sail up to it and lower a hook past the sea creatures to a treasure chest for ${FISH_MIN}–${FISH_MAX} Barnaqules.</p>
           <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
           <p>Collect Barnaqules for a bigger, faster ship: ${LEVEL_COST.slice(1).join(', ')} for each level in turn (${MAX_LEVEL} levels, each with more health and more cannons). Sink, and you start again at level 1.</p>
         </div>
@@ -449,6 +461,8 @@ function mountGame(el, ctx, leave) {
   const hauls = new Map();     // "slot:g" -> Barnaqules your fishing net is pulling in
   let shop = null;             // the market whose window is open
   let shopClosedFor = null;    // the market you closed the window for (until you sail away)
+  let fishing = null;          // the fishing game, while you're playing it (your ship can't move)
+  let fishClaiming = false;
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
   const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, hasNet: false, free: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
   function setSail() {
@@ -465,6 +479,7 @@ function mountGame(el, ctx, leave) {
     words = [];
     hauls.clear();
     if (shop) closeShop();
+    stopFishing();
     Object.assign(me, { a: r() * Math.PI * 2, speed: 0, kx: 0, ky: 0, hasNet: false, free: 0, count: 0, shown: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, reload: 0, safeUntil: performance.now() + SAFE_SECONDS * 1000 });
   }
   setSail();
@@ -812,6 +827,7 @@ function mountGame(el, ctx, leave) {
     words = [];
     hauls.clear();
     closeShop();
+    stopFishing();
     effects.push({ kind: 'sinking', x: me.x, y: me.y, a: me.a, lvl: me.lvl, born: performance.now() });
     if (net) net.api.remove(net.myRef).catch(() => {});
     updateHud();
@@ -1194,6 +1210,9 @@ function mountGame(el, ctx, leave) {
     if (shopClosedFor && shopClosedFor !== stallKey) shopClosedFor = null;
     if (shop && shop.key !== stallKey && !shop.buying) closeShop();
     if (stall && !shop && shopClosedFor !== stallKey) openShop(stall);
+    // a fishing boat: the game starts when you get there
+    const boat = activeCamps().find((c) => c.kind === 'fishing' && c.fade > 0.5 && Math.hypot(c.x - me.x, c.y - me.y) < shipRadius(me.lvl) + 60);
+    if (boat && !fishing && !fishClaiming) startFishingQuest(boat);
     if (mission) {
       if (Math.hypot(mission.x - me.x, mission.y - me.y) < shoreReach(mission.R)) deliver();
       return;
@@ -1201,6 +1220,51 @@ function mountGame(el, ctx, leave) {
     if (boarding.size) return;   // still waiting to hear if we got the last group
     const group = here.find((c) => c.kind === 'castaways');
     if (group) board(group);
+  }
+
+  // ============================================================
+  // Fishing
+  // ============================================================
+  // Claim the boat first (so only one ship plays it), then play. Win or lose,
+  // the boat is gone for everyone.
+  function startFishingQuest(c) {
+    fishClaiming = true;
+    const begin = () => {
+      fishClaiming = false;
+      rescued[c.slot] = { g: c.gen, uid: ctx.profile.uid };
+      if (me.dead || !running || fishing) return;
+      if (shop) closeShop();
+      keys.clear();
+      pointer = null;
+      const game = startFishing(box, keys, (won) => {
+        if (fishing !== game) return;   // stopped (you sank or left)
+        fishing = null;
+        if (won) {
+          const n = FISH_MIN + Math.floor(Math.random() * (FISH_MAX - FISH_MIN + 1));
+          showBanner(`Treasure! +${n}`);
+          gain(n);
+        } else {
+          showBanner('No luck this time');
+        }
+      });
+      fishing = game;
+    };
+    if (net && connected) {
+      net.api.runTransaction(net.api.ref(net.db, `sea/rescued/${c.slot}`), (cur) => {
+        if (cur && typeof cur.g === 'number' && cur.g >= c.gen) return undefined;   // someone else is fishing there
+        return { g: c.gen, uid: ctx.profile.uid };
+      }).then((res) => { if (res.committed) begin(); else fishClaiming = false; })
+        .catch((e) => { pirateFail(e); begin(); });
+    } else {
+      begin();
+      if (net) net.api.set(net.api.ref(net.db, `sea/rescued/${c.slot}`), { g: c.gen, uid: ctx.profile.uid }).catch(() => {});
+    }
+  }
+  function stopFishing() {
+    if (!fishing) return;
+    const game = fishing;
+    fishing = null;
+    game.stop();
   }
 
   // ============================================================
@@ -1287,7 +1351,7 @@ function mountGame(el, ctx, leave) {
     if (!me.hasNet || me.dead) return;
     const t = now();
     const reach = netReach();
-    for (let slot = 0; slot < SLOTS && hauls.size < 3; slot++) {
+    for (let slot = 0; slot < SLOTS && hauls.size < 1; slot++) {   // one at a time
       const gen = generationOf(slot, t);
       const key = `${slot}:${gen}`;
       if (hauls.has(key) || claiming.has(key) || (taken[slot] && taken[slot].g >= gen)) continue;
@@ -1580,6 +1644,15 @@ function mountGame(el, ctx, leave) {
     if (me.reload > 0) { me.reload = Math.max(0, me.reload - dt); drawCannonMeter(); }
     if (words.length && performance.now() - saidAt >= SAY_MS) { words = []; sendPosition(true); }
     if (me.dead) { glideOthers(dt); return; }
+    if (fishing) {
+      // fishing: the ship stays put until the game ends
+      me.speed = 0; me.kx = 0; me.ky = 0;
+      fishing.step(dt);
+      checkObjectives();
+      glideOthers(dt);
+      sendPosition(false);
+      return;
+    }
     if (keys.has(' ')) fire();   // hold Space to keep firing as the cannons reload
     const length = hullLength(me.lvl);
     const maxSpeed = maxSpeedOf(me.lvl);
@@ -1952,6 +2025,55 @@ function mountGame(el, ctx, leave) {
     const ox = Math.cos(c.ang), oy = Math.sin(c.ang);
     return [sx - oy * u + ox * v, sy + ox * u + oy * v];
   }
+  // A "!" bubble over a quest
+  function drawQuestMark(x, y, fill, edge, text) {
+    g.fillStyle = fill;
+    g.strokeStyle = edge;
+    g.lineWidth = 2;
+    g.beginPath(); g.arc(x, y, 9, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = text;
+    g.font = '900 13px Inter, system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('!', x, y + 0.5);
+    g.textBaseline = 'alphabetic';
+  }
+  // A little fishing boat bobbing off the beach, with someone fishing from it
+  function drawFishingBoat(c, sx, sy, time) {
+    const ang = c.ang + Math.PI / 2 + Math.sin(time / 900 + c.look) * 0.06;   // side-on to the shore
+    // ripples
+    g.strokeStyle = 'rgba(255,255,255,0.35)';
+    g.lineWidth = 2;
+    g.beginPath(); g.ellipse(sx, sy + 2, 34 + Math.sin(time / 400) * 2, 14, ang, 0, Math.PI * 2); g.stroke();
+    // the fishing line out to a float
+    const fx = sx + Math.cos(c.ang) * 46, fy = sy + Math.sin(c.ang) * 46 + Math.sin(time / 350) * 2;
+    g.strokeStyle = 'rgba(240,240,240,0.8)';
+    g.lineWidth = 1;
+    const tipX = sx + Math.cos(c.ang) * 22, tipY = sy + Math.sin(c.ang) * 22 - 6;
+    g.beginPath(); g.moveTo(tipX, tipY); g.quadraticCurveTo((tipX + fx) / 2, (tipY + fy) / 2 + 6, fx, fy); g.stroke();
+    g.fillStyle = '#e8473c';
+    g.beginPath(); g.arc(fx, fy, 2.6, 0, Math.PI * 2); g.fill();
+    g.save();
+    g.translate(sx, sy);
+    g.rotate(ang);
+    g.fillStyle = 'rgba(8, 40, 60, 0.3)';
+    g.beginPath(); g.ellipse(2, 3, 25, 10, 0, 0, Math.PI * 2); g.fill();
+    // the hull
+    g.fillStyle = '#7a4a24';
+    g.beginPath(); g.moveTo(-24, 0); g.quadraticCurveTo(-20, -10, 0, -10); g.quadraticCurveTo(18, -10, 26, 0); g.quadraticCurveTo(18, 10, 0, 10); g.quadraticCurveTo(-20, 10, -24, 0); g.fill();
+    g.fillStyle = '#b07a43';
+    g.beginPath(); g.moveTo(-20, 0); g.quadraticCurveTo(-17, -7, 0, -7); g.quadraticCurveTo(15, -7, 21, 0); g.quadraticCurveTo(15, 7, 0, 7); g.quadraticCurveTo(-17, 7, -20, 0); g.fill();
+    g.strokeStyle = '#7a4a24'; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(-6, -7); g.lineTo(-6, 7); g.moveTo(8, -7); g.lineTo(8, 7); g.stroke();
+    // a bucket
+    g.fillStyle = '#4a90d9'; g.beginPath(); g.arc(14, 0, 3, 0, Math.PI * 2); g.fill();
+    g.restore();
+    // the fisherman (upright), with a rod over the side
+    drawPerson(sx, sy, c.look + 4, time, false, 0.9);
+    g.strokeStyle = '#5a3a22'; g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(sx, sy - 2); g.lineTo(tipX, tipY); g.stroke();
+  }
+
   // A pop-up market stand: a striped awning over a counter of goods, a
   // shopkeeper behind it, and a pennant on top. Colours vary (MARKET_COLORS).
   function drawMarket(c, sx, sy, time) {
@@ -1997,21 +2119,13 @@ function mountGame(el, ctx, leave) {
     g.beginPath(); g.moveTo(0, -D - 16); g.quadraticCurveTo(7, -D - 15 + wave, 13, -D - 12); g.lineTo(0, -D - 9); g.closePath(); g.fill();
     g.restore();
   }
-  // a little striped awning, for the minimap
-  function drawMarketIcon(c2, x, y, colors, size) {
-    const [awning, stripe, trim] = colors;
-    const w = 6 * size, h = 4.5 * size;
-    c2.fillStyle = '#ffffff';
-    c2.fillRect(x - w - 1.5, y - h - 1.5, w * 2 + 3, h * 2 + 3);
-    for (let k = 0; k < 4; k++) {
-      c2.fillStyle = k % 2 ? stripe : awning;
-      c2.fillRect(x - w + (k * w) / 2, y - h, w / 2 + 0.3, h);
-    }
-    c2.fillStyle = '#b07a43';
-    c2.fillRect(x - w, y + h * 0.2, w * 2, h * 0.8);
-    c2.strokeStyle = trim;
-    c2.lineWidth = 1;
-    c2.strokeRect(x - w, y - h, w * 2, h * 2);
+  // a market on the minimap: a small dot in the stand's colour with a white roof
+  function drawMarketIcon(c2, x, y, colors) {
+    c2.fillStyle = colors[0];
+    c2.strokeStyle = '#ffffff';
+    c2.lineWidth = 1.2;
+    c2.beginPath(); c2.arc(x, y, 4.2, 0, Math.PI * 2); c2.fill(); c2.stroke();
+    c2.beginPath(); c2.moveTo(x - 2.4, y + 0.2); c2.lineTo(x, y - 2.2); c2.lineTo(x + 2.4, y + 0.2); c2.stroke();
   }
 
   function drawCamps(cam, w, h, time) {
@@ -2020,6 +2134,13 @@ function mountGame(el, ctx, leave) {
       const sy = c.y - cam.y + h / 2;
       if (sx < -150 || sy < -150 || sx > w + 150 || sy > h + 150) continue;
       g.globalAlpha = c.fade;
+      if (c.kind === 'fishing') {
+        if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
+        drawFishingBoat(c, sx, sy, time);
+        drawQuestMark(sx, sy - 34 + Math.sin(time / 300) * 3, '#7fd8ff', '#14506e', '#0b3a52');
+        g.globalAlpha = 1;
+        continue;
+      }
       if (c.kind === 'market') {
         if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
         drawMarket(c, sx, sy, time);
@@ -2540,15 +2661,16 @@ function mountGame(el, ctx, leave) {
       // blinks in its last 10 seconds
       mg.globalAlpha = c.fade * (c.left < 10000 ? 0.35 + 0.65 * Math.abs(Math.sin(performance.now() / 160)) : 1);
       if (c.kind === 'market') {
-        drawMarketIcon(mg, x, y, MARKET_COLORS[c.look % MARKET_COLORS.length], 1);
+        drawMarketIcon(mg, x, y, MARKET_COLORS[c.look % MARKET_COLORS.length]);
         mg.globalAlpha = 1;
         continue;
       }
-      mg.fillStyle = '#ffd23f';
-      mg.strokeStyle = '#7a4b10';
+      const fish = c.kind === 'fishing';
+      mg.fillStyle = fish ? '#7fd8ff' : '#ffd23f';
+      mg.strokeStyle = fish ? '#14506e' : '#7a4b10';
       mg.lineWidth = 1.2;
       mg.beginPath(); mg.arc(x, y, 5.5 * pulse, 0, Math.PI * 2); mg.fill(); mg.stroke();
-      mg.fillStyle = '#5a2e08';
+      mg.fillStyle = fish ? '#0b3a52' : '#5a2e08';
       mg.font = '900 9px Inter, system-ui, sans-serif';
       mg.textAlign = 'center';
       mg.textBaseline = 'middle';
@@ -2672,7 +2794,7 @@ function mountGame(el, ctx, leave) {
   frame = requestAnimationFrame(loop);
 
   // for testing
-  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
+  box.__sea = { me, others, balls, effects, pirates, iAmHost, spawnPirate, sailors, removePirate, get taken() { return taken; }, get solo() { return solo; }, ISLAND_LIST, barnaquleAt, generationOf, now, SLOTS, fire, gain, levelFor, needFor, activeCamps, campAt, say, get words() { return words; }, objectives, get mission() { return mission; }, get shop() { return shop; }, get fishing() { return fishing; }, buy, hauls, MARKET_ITEMS, get rescued() { return rescued; } };
 
   return () => {
     running = false;

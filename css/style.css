@@ -1826,3 +1826,17 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
   background: rgba(10, 30, 45, 0.6); color: #ffd23f; font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer;
 }
 .sea-dev:hover { background: rgba(10, 30, 45, 0.85); }
+
+/* The fishing game (js/fishing.js) */
+.sea-fishing {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6;
+  padding: 12px 14px 14px; border-radius: 14px; background: rgba(10, 30, 45, 0.9); color: #fff;
+  box-shadow: 0 12px 40px rgba(0, 10, 20, 0.5); animation: sea-fade-in 0.15s ease-out; text-align: center;
+}
+.sea-fishing h3 { margin: 0 0 4px; font-size: 1.15rem; color: #7fd8ff; }
+.sea-fishing p { margin: 0 0 10px; font-size: 0.78rem; opacity: 0.85; max-width: 400px; line-height: 1.4; }
+.sea-fishing kbd { font: inherit; font-size: 0.72rem; padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, 0.2); }
+.sea-fishing canvas { display: block; width: 400px; height: 520px; max-height: calc(100vh - 220px); object-fit: contain; border-radius: 10px; cursor: pointer; touch-action: none; }
+.sea-help strong.fishing-word {
+  display: inline-block; width: 1.2em; text-align: center; border-radius: 50%; background: #7fd8ff; color: #0b3a52;
+}
