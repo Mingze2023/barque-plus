@@ -1840,3 +1840,35 @@ body.sea-mode .page { max-width: none; margin: 0; padding: 0; }
 .sea-help strong.fishing-word {
   display: inline-block; width: 1.2em; text-align: center; border-radius: 50%; background: #7fd8ff; color: #0b3a52;
 }
+
+/* The buried-treasure Minesweeper (js/minesweeper.js) */
+.sea-mines {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: 340px;
+  padding: 12px 16px 14px; border-radius: 14px; background: rgba(10, 30, 45, 0.92); color: #fff; text-align: center;
+  box-shadow: 0 12px 40px rgba(0, 10, 20, 0.5); animation: sea-fade-in 0.15s ease-out;
+}
+.sea-mines h3 { margin: 0 0 4px; font-size: 1.15rem; color: #ff8a7a; }
+.sea-mines p { margin: 0 0 8px; font-size: 0.78rem; opacity: 0.85; line-height: 1.4; }
+.sea-mines-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; font-size: 0.85rem; }
+.sea-mines-mode {
+  padding: 4px 10px; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 8px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 0.78rem; font-weight: 700;
+}
+.sea-mines-mode.on { background: #e8473c; border-color: #e8473c; }
+.sea-mines-grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; padding: 6px; border-radius: 10px; background: #8a6a3c; }
+.sea-mines-cell {
+  aspect-ratio: 1; display: flex; align-items: center; justify-content: center; padding: 0; border: none; border-radius: 4px;
+  background: linear-gradient(#ecd59e, #d9bd7f); box-shadow: inset 0 -3px 0 rgba(110, 80, 40, 0.35);
+  font: inherit; font-weight: 900; font-size: 1.05rem; cursor: pointer;
+}
+.sea-mines-cell:hover:not(.open) { background: linear-gradient(#f4e2b4, #e3c88c); }
+.sea-mines-cell.open { background: #c2a26c; box-shadow: inset 0 2px 3px rgba(80, 55, 25, 0.35); cursor: default; }
+.sea-mines-cell.boom { background: #e8473c; }
+.sea-mines-cell.wrong { background: #6b5a40; }
+.sea-mines-cell svg { width: 70%; height: 70%; }
+.sea-mines-msg { min-height: 1.2em; margin: 8px 0 0 !important; font-weight: 800; font-size: 0.95rem !important; opacity: 1 !important; }
+.sea-mines-msg.good { color: #ffe08a; }
+.sea-mines-msg.bad { color: #ffb4a8; }
+.sea-help strong.treasure-word {
+  display: inline-block; width: 1.2em; text-align: center; border-radius: 50%; background: #ff5a4a; color: #fff;
+}

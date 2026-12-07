@@ -48,6 +48,7 @@ import { firebaseConfig, FIREBASE_VERSION } from './firebase-config.js';
 import { makeSeaLife } from './sea-life.js';
 import { BARNAQULE_KINDS, barnaquleSprites } from './barnaqules.js';
 import { startFishing } from './fishing.js';
+import { startMinesweeper } from './minesweeper.js';
 
 const ICON_SEA = '<path d="M3 17c2 0 2-1.5 4.5-1.5S10 17 12 17s2-1.5 4.5-1.5S19 17 21 17"/><path d="M6 13l6-9 6 9z"/><path d="M12 4v9"/>';
 
@@ -214,7 +215,7 @@ const OBJECTIVE_MS = 60000;      // 1 minute
 // (one objective's time), then (if nobody came) it's gone until the next one.
 // The kinds of quest. Each one is equally likely, and every kind adds a slot,
 // so adding a new kind makes quests turn up more often overall.
-const QUEST_KINDS = ['castaways', 'market', 'fishing'];
+const QUEST_KINDS = ['castaways', 'market', 'fishing', 'treasure'];
 const CAMP_SLOTS = QUEST_KINDS.length + 1;
 const CAMP_LIFE = 90000;         // a new group every 1.5 minutes
 const CAMP_SHOWN = OBJECTIVE_MS; // stranded for 1 minute of that
@@ -222,8 +223,12 @@ const RESCUE_MIN = 5;            // Barnaqules for bringing them in
 const RESCUE_MAX = 10;
 // Fishing: a little boat near an island. Sail up to it to play the fishing
 // game (js/fishing.js); win it for FISH_MIN to FISH_MAX. Either way it's gone.
-const FISH_MIN = 10;
-const FISH_MAX = 20;
+const FISH_MIN = 15;
+const FISH_MAX = 25;
+// Buried treasure: an X on an island. Sail up to it to play Minesweeper
+// (js/minesweeper.js); clear it for TREASURE_MIN to TREASURE_MAX.
+const TREASURE_MIN = 15;
+const TREASURE_MAX = 25;
 // Markets: a pop-up stand on a beach. Buying anything packs it up for
 // everyone (it's claimed in sea/rescued).
 const MARKET_ITEMS = [
@@ -349,6 +354,7 @@ function mountLobby(el, ctx, enter) {
           <p>Watch out for <strong class="pirate-word">pirates</strong>! Sink one for 10, 20 or 40 Barnaqules.</p>
           <p>A <strong class="market-word">market</strong> on the map: sail up to it to buy a fishing net or repairs (spending Barnaqules slows your next level). Once someone buys, it packs up.</p>
           <p>A <strong class="fishing-word">!</strong> on the map is a fishing boat: sail up to it and lower a hook past the sea creatures to a treasure chest for ${FISH_MIN}–${FISH_MAX} Barnaqules.</p>
+          <p>A <strong class="treasure-word">!</strong> on the map is buried treasure: sail up to the X and clear the Minesweeper board for ${TREASURE_MIN}–${TREASURE_MAX} Barnaqules.</p>
           <p>A <strong class="castaway-word">!</strong> on the map means sailors stranded on an island. Pick them up and take them to the island with the green flag for ${RESCUE_MIN}–${RESCUE_MAX} Barnaqules.</p>
           <p>Collect Barnaqules for a bigger, faster ship: ${LEVEL_COST.slice(1).join(', ')} for each level in turn (${MAX_LEVEL} levels, each with more health and more cannons). Sink, and you start again at level 1.</p>
         </div>
@@ -461,7 +467,7 @@ function mountGame(el, ctx, leave) {
   const hauls = new Map();     // "slot:g" -> Barnaqules your fishing net is pulling in
   let shop = null;             // the market whose window is open
   let shopClosedFor = null;    // the market you closed the window for (until you sail away)
-  let fishing = null;          // the fishing game, while you're playing it (your ship can't move)
+  let fishing = null;          // the minigame you're playing (fishing or treasure); your ship can't move
   let fishClaiming = false;
   // count: Barnaqules this voyage; shown: how many have reached the counter so far
   const me = { x: WORLD / 2, y: WORLD / 2, a: -Math.PI / 2, speed: 0, kx: 0, ky: 0, hasNet: false, free: 0, count: 0, shown: 0, voyage: 0, riders: 0, lvl: 1, hp: MAX_HP[1], dead: false, safeUntil: 0, reload: 0, shots: 0 };
@@ -1213,6 +1219,8 @@ function mountGame(el, ctx, leave) {
     // a fishing boat: the game starts when you get there
     const boat = activeCamps().find((c) => c.kind === 'fishing' && c.fade > 0.5 && Math.hypot(c.x - me.x, c.y - me.y) < shipRadius(me.lvl) + 60);
     if (boat && !fishing && !fishClaiming) startFishingQuest(boat);
+    const dig = here.find((c) => c.kind === 'treasure');
+    if (dig && !fishing && !fishClaiming) startFishingQuest(dig);
     if (mission) {
       if (Math.hypot(mission.x - me.x, mission.y - me.y) < shoreReach(mission.R)) deliver();
       return;
@@ -1225,8 +1233,8 @@ function mountGame(el, ctx, leave) {
   // ============================================================
   // Fishing
   // ============================================================
-  // Claim the boat first (so only one ship plays it), then play. Win or lose,
-  // the boat is gone for everyone.
+  // Fishing boats and buried treasure: claim it first (so only one ship
+  // plays it), then play the minigame. Win or lose, it's gone for everyone.
   function startFishingQuest(c) {
     fishClaiming = true;
     const begin = () => {
@@ -1236,17 +1244,20 @@ function mountGame(el, ctx, leave) {
       if (shop) closeShop();
       keys.clear();
       pointer = null;
-      const game = startFishing(box, keys, (won) => {
+      const treasure = c.kind === 'treasure';
+      const [lo, hi] = treasure ? [TREASURE_MIN, TREASURE_MAX] : [FISH_MIN, FISH_MAX];
+      const ended = (won) => {
         if (fishing !== game) return;   // stopped (you sank or left)
         fishing = null;
         if (won) {
-          const n = FISH_MIN + Math.floor(Math.random() * (FISH_MAX - FISH_MIN + 1));
+          const n = lo + Math.floor(Math.random() * (hi - lo + 1));
           showBanner(`Treasure! +${n}`);
           gain(n);
         } else {
-          showBanner('No luck this time');
+          showBanner(treasure ? 'Boom! No treasure' : 'No luck this time');
         }
-      });
+      };
+      const game = treasure ? startMinesweeper(box, ended) : startFishing(box, keys, ended);
       fishing = game;
     };
     if (net && connected) {
@@ -2038,6 +2049,67 @@ function mountGame(el, ctx, leave) {
     g.fillText('!', x, y + 0.5);
     g.textBaseline = 'alphabetic';
   }
+  // Buried treasure: an X dug into the ground, with any mix of a shovel
+  // stuck in the ground, a skull, and a few gold coins around it
+  function drawTreasure(c, sx, sy, time) {
+    const inland = -Math.min(14, c.R * 0.06);    // on the sand, clear of the trees
+    const [x, y] = campPoint(c, sx, sy, 0, inland);
+    const r = rng(c.look + 77);
+    // the X: a dug trench (lip, shadowed wall, floor) like the SOS
+    const s = 1.3 * Math.max(0.8, Math.min(1, c.R / 160));
+    const cross = (dx, dy, color, width) => {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(x - 11 * s + dx, y - 11 * s + dy); g.lineTo(x + 11 * s + dx, y + 11 * s + dy);
+      g.moveTo(x + 11 * s + dx, y - 11 * s + dy); g.lineTo(x - 11 * s + dx, y + 11 * s + dy);
+      g.stroke();
+    };
+    cross(1.4, 1.4, 'rgba(255, 238, 200, 0.75)', 6 * s);
+    cross(0, 0, '#5a2a18', 6 * s);
+    cross(0.9, 0.9, '#8a4a2a', 3.6 * s);
+    // a heap of dug-up dirt
+    g.fillStyle = '#9c7a4c';
+    for (const [dx, dy, rr] of [[20, 6, 4], [23, 3, 3], [18, 9, 3]]) { g.beginPath(); g.arc(x + dx * s, y + dy * s, rr * s, 0, Math.PI * 2); g.fill(); }
+    if (c.fire) {   // a shovel stuck in the ground, leaning
+      const bx = x - 26 * s, by = y + 2 * s;
+      g.fillStyle = 'rgba(10, 30, 20, 0.25)';
+      g.beginPath(); g.ellipse(bx + 8, by + 2, 12, 3, 0.3, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#8b5a2e'; g.lineWidth = 2.6; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(bx, by - 3); g.lineTo(bx + 8, by - 22); g.stroke();
+      g.beginPath(); g.moveTo(bx + 4.5, by - 23.5); g.lineTo(bx + 11.5, by - 20.5); g.stroke();   // the grip
+      g.fillStyle = '#9aa5ad';
+      g.beginPath(); g.moveTo(bx - 4, by - 4); g.lineTo(bx + 4, by - 1); g.lineTo(bx + 2, by + 4); g.lineTo(bx - 4, by + 2); g.closePath(); g.fill();
+    }
+    if (c.sos) {   // a skull
+      const kx = x + 22 * s, ky = y - 12 * s;
+      g.fillStyle = '#f1ece0';
+      g.beginPath(); g.arc(kx, ky, 5, 0, Math.PI * 2); g.fill();
+      g.fillRect(kx - 3, ky + 2, 6, 4.5);
+      g.fillStyle = '#2b2620';
+      g.beginPath(); g.arc(kx - 2, ky - 0.5, 1.5, 0, Math.PI * 2); g.arc(kx + 2, ky - 0.5, 1.5, 0, Math.PI * 2); g.fill();
+      g.fillRect(kx - 0.5, ky + 1.6, 1, 1.4);
+      g.strokeStyle = '#2b2620'; g.lineWidth = 0.7;
+      g.beginPath(); g.moveTo(kx - 1.5, ky + 4); g.lineTo(kx - 1.5, ky + 6.5); g.moveTo(kx + 1.5, ky + 4); g.lineTo(kx + 1.5, ky + 6.5); g.stroke();
+    }
+    if (c.shelter) {   // gold coins scattered about
+      for (let k = 0; k < 6; k++) {
+        const ang = Math.PI * 0.2 + r() * Math.PI * 0.9, d = (17 + r() * 9) * s;   // mostly below the X
+        const cx = x + Math.cos(ang) * d, cy = y + Math.sin(ang) * d * 0.8;
+        g.fillStyle = '#b8860b';
+        g.beginPath(); g.ellipse(cx + 0.6, cy + 0.6, 3, 2.4, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = '#f2c94c';
+        g.beginPath(); g.ellipse(cx, cy, 3, 2.4, 0, 0, Math.PI * 2); g.fill();
+        if ((Math.floor(time / 400) + k) % 6 === 0) {   // a glint now and then
+          g.fillStyle = '#fffbe0';
+          g.beginPath(); g.arc(cx - 1, cy - 0.8, 1.1, 0, Math.PI * 2); g.fill();
+        }
+      }
+    }
+    return [x, y];
+  }
+
   // A little fishing boat bobbing off the beach, with someone fishing from it
   function drawFishingBoat(c, sx, sy, time) {
     const ang = c.ang + Math.PI / 2 + Math.sin(time / 900 + c.look) * 0.06;   // side-on to the shore
@@ -2161,6 +2233,13 @@ function mountGame(el, ctx, leave) {
         if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
         drawFishingBoat(c, sx, sy, time);
         drawQuestMark(sx, sy - 34 + Math.sin(time / 300) * 3, '#7fd8ff', '#14506e', '#0b3a52');
+        g.globalAlpha = 1;
+        continue;
+      }
+      if (c.kind === 'treasure') {
+        if (c.left < 10000) g.globalAlpha = c.fade * (0.35 + 0.65 * Math.abs(Math.sin(time / 160)));
+        const [tx, ty] = drawTreasure(c, sx, sy, time);
+        drawQuestMark(tx, ty - 38 + Math.sin(time / 300) * 3, '#ff5a4a', '#7a1a12', '#ffffff');   // above the X
         g.globalAlpha = 1;
         continue;
       }
@@ -2689,11 +2768,12 @@ function mountGame(el, ctx, leave) {
         continue;
       }
       const fish = c.kind === 'fishing';
-      mg.fillStyle = fish ? '#7fd8ff' : '#ffd23f';
-      mg.strokeStyle = fish ? '#14506e' : '#7a4b10';
+      const gold = c.kind === 'treasure';
+      mg.fillStyle = fish ? '#7fd8ff' : gold ? '#ff5a4a' : '#ffd23f';
+      mg.strokeStyle = fish ? '#14506e' : gold ? '#7a1a12' : '#7a4b10';
       mg.lineWidth = 1.2;
       mg.beginPath(); mg.arc(x, y, 5.5 * pulse, 0, Math.PI * 2); mg.fill(); mg.stroke();
-      mg.fillStyle = fish ? '#0b3a52' : '#5a2e08';
+      mg.fillStyle = fish ? '#0b3a52' : gold ? '#ffffff' : '#5a2e08';
       mg.font = '900 9px Inter, system-ui, sans-serif';
       mg.textAlign = 'center';
       mg.textBaseline = 'middle';
