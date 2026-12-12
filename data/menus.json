@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-19T22:12:40+00:00",
+ "updated": "2026-12-12T07:06:26+00:00",
  "menus": {
   "lunch": {
    "title": "Lunch",
@@ -5301,6 +5301,1131 @@
      "2027-01-29": {
       "off": "Professional Development Day"
      }
+    },
+    "2027-02": {
+     "2027-02-01": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Chicken Basket: Breaded Chicken Tenders & Thick-cut Fries, Wheat Roll",
+         "Breaded Kickin' Nuggets & Thick-cut Fries, Wheat Roll",
+         "Honey Mustard",
+         "BBQ Dipping Sauce"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Black Beans",
+         "Baby Carrots",
+         "Sweet Corn"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Sliced Yellow Peaches",
+         "Fresh Apple, Whole"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ],
+      "notes": [
+       "With"
+      ]
+     },
+     "2027-02-02": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Italian Meatballs w/ Penne Pasta & Garlic Bread"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Candied Local Butternut Squash",
+         "Cauliflower Florets",
+         "Baby Carrots"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Apple Slices",
+         "Banana"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-03": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Classic Breaded Chicken Burger with Baked Fries"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Baby Carrots",
+         "Black Beans",
+         "Cucumber Slices"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Apple, Whole",
+         "Kiwi Fruit"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-04": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Korean Bibimbap Bowl w/ Brown Rice"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Cauliflower Florets",
+         "Candied Local Butternut Squash",
+         "Sweet Corn"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Pears",
+         "Orange Wedges"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-05": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Turkey Bacon Cheeseburger w/ Baked Tots",
+         "Bellevue Sauce"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Crunchy Veggies",
+         "Assorted Vegetables",
+         "Red/Orange Vegetables"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ],
+      "notes": [
+       "With"
+      ]
+     },
+     "2027-02-08": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Chicken & Waffles w/ Maple-flavored Syrup & Local Raspberry Compote"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Black Beans",
+         "Baby Carrots",
+         "Cucumber Slices"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Kiwi Fruit",
+         "Fresh Apple, Whole"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-09": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Chicken & Vegetable Dumpling Soup"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Cauliflower Florets",
+         "Candied Local Butternut Squash",
+         "Baby Carrots"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Banana",
+         "Apple Slices"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-10": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Cheesy Garlic French Bread with Marinara Dipping Sauce"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Cauliflower Florets",
+         "Sweet Corn",
+         "Candied Local Butternut Squash"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Orange Wedges",
+         "Fresh Pears"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-11": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Homemade Savory Butter Chicken with Rice",
+         "Homemade Savory Butter Chickpeas with Rice"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Sweet Corn",
+         "Black Beans",
+         "Baby Carrots"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Apple, Whole",
+         "Sliced Yellow Peaches"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-12": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Turkey Bacon Cheeseburger w/ Baked Tots",
+         "Bellevue Sauce"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Red/Orange Vegetables",
+         "Crunchy Veggies",
+         "Assorted Vegetables"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ],
+      "notes": [
+       "And"
+      ]
+     },
+     "2027-02-15": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-16": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-17": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-18": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-19": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-22": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Chicken Alfredo w/ Penne Pasta & Garlic Knot",
+         "Vegetarian Alfredo w/ Penne Pasta & Garlic Knot"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Sweet Corn",
+         "Baby Carrots",
+         "Black Beans"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Apple, Whole",
+         "Sliced Yellow Peaches"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-23": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Gluten Free Teriyaki Chicken w/ Brown Rice & Steamed Broccoli"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Cauliflower Florets",
+         "Candied Local Butternut Squash",
+         "Baby Carrots"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Apple Slices",
+         "Banana"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-24": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Jalapeno Cheezy Bites with Marinara Sauce & Garlic Knot"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Black Beans",
+         "Baby Carrots",
+         "Cucumber Slices"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Kiwi Fruit",
+         "Fresh Apple, Whole"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-25": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Toasted Cheese Sandwich with Scratch-made Tomato Soup"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Cauliflower Florets",
+         "Candied Local Butternut Squash",
+         "Sweet Corn"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Orange Wedges",
+         "Fresh Pears"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     },
+     "2027-02-26": {
+      "sections": [
+       {
+        "title": "Featured Entree(s)",
+        "items": [
+         "Homestyle Bowl: Chicken Tenders w/ Mashed Potatoes & Wheat Roll"
+        ]
+       },
+       {
+        "title": "Grill Line",
+        "items": [
+         "Spicy Chicken Burger & Fries",
+         "Cheeseburger w/ Baked Fries",
+         "Hamburger w/ Baked Fries",
+         "Veggie Burger & Fries",
+         "Scratch-made Bean & Cheese Burrito with Baked Fries"
+        ]
+       },
+       {
+        "title": "Pizza by the Slice",
+        "items": [
+         "Cheese Pizza",
+         "Meat Lover's Pizza",
+         "Seasonal Special: Chicken Bacon Ranch Pizza"
+        ]
+       },
+       {
+        "title": "Deli Sandwiches & Salads",
+        "items": [
+         "Home-made Sunbutter & Jelly Sandwich with Honey Roasted Sunflower Seeds",
+         "Italian Turkey Combo Sub Sandwich",
+         "Chicken Caesar Salad"
+        ]
+       },
+       {
+        "title": "Vegetables",
+        "items": [
+         "Romaine Lettuce",
+         "Crunchy Veggies",
+         "Assorted Vegetables",
+         "Red/Orange Vegetables"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "Fat Free Chocolate Milk",
+         "1% Milk"
+        ]
+       },
+       {
+        "title": "Misc.",
+        "items": [
+         "Homestyle Ranch Dressing",
+         "Ketchup",
+         "Caesar Salad Dressing",
+         "Mayonnaise Packet",
+         "Mustard Packet",
+         "Sriracha Chili Sauce",
+         "Salsa",
+         "Burger & Sandwich Toppings",
+         "Balsamic Dressing"
+        ]
+       }
+      ]
+     }
     }
    }
   },
@@ -7879,6 +9004,563 @@
      },
      "2027-01-29": {
       "off": "Professional Development Day"
+     }
+    },
+    "2027-02": {
+     "2027-02-01": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Poffitz Pancake Bites"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-02": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Mini Maple Waffles"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-03": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Strawberry Neufchatel Cheese Filled Mini Bagel"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-04": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Maple Chicken Sausage Pancake Wrap"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-05": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "French Toast Sticks"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-08": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Poffitz Pancake Bites"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-09": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Mini Maple Waffles"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-10": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Strawberry Neufchatel Cheese Filled Mini Bagel"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-11": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Maple Chicken Sausage Pancake Wrap"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-12": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "French Toast Sticks"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-15": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-16": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-17": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-18": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-19": {
+      "off": "Mid-Winter Break"
+     },
+     "2027-02-22": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Poffitz Pancake Bites"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-23": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Mini Maple Waffles"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-24": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Strawberry Neufchatel Cheese Filled Mini Bagel"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-25": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "Maple Chicken Sausage Pancake Wrap"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
+     },
+     "2027-02-26": {
+      "sections": [
+       {
+        "title": "Featured Entree",
+        "items": [
+         "French Toast Sticks"
+        ]
+       },
+       {
+        "title": "Daily Choices",
+        "items": [
+         "Assorted Breakfast Cereals",
+         "Cinnamon Roll",
+         "Banana Bread Slice",
+         "Turkey Sausage, Egg & Cheese Morning Slider on an English Muffin",
+         "Egg & Cheese Morning Slider on an English Muffin",
+         "Oatmeal Chocolate Chip BeneFIT Bar",
+         "Yogurt Parfait w/ Organic Bunny Grahams"
+        ]
+       },
+       {
+        "title": "Fruit",
+        "items": [
+         "Fruit Juices",
+         "Fresh Fruit Variety"
+        ]
+       },
+       {
+        "title": "Milk",
+        "items": [
+         "1% Milk",
+         "Fat Free Chocolate Milk"
+        ]
+       }
+      ]
      }
     }
    }
