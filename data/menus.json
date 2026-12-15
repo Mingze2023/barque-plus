@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T07:06:26+00:00",
+ "updated": "2026-12-15T11:31:24+00:00",
  "menus": {
   "lunch": {
    "title": "Lunch",
@@ -5606,8 +5606,8 @@
        {
         "title": "Featured Entree(s)",
         "items": [
-         "Turkey Bacon Cheeseburger w/ Baked Tots",
-         "Bellevue Sauce"
+         "Chicken & Vegetable Dumpling Soup",
+         "Sugar Cookie, WG"
         ]
        },
        {
@@ -5755,7 +5755,7 @@
        {
         "title": "Featured Entree(s)",
         "items": [
-         "Chicken & Vegetable Dumpling Soup"
+         "Scratch-made Pork Pozole with Tortilla Chips & Toppings"
         ]
        },
        {
@@ -5899,13 +5899,6 @@
      "2027-02-11": {
       "sections": [
        {
-        "title": "Featured Entree(s)",
-        "items": [
-         "Homemade Savory Butter Chicken with Rice",
-         "Homemade Savory Butter Chickpeas with Rice"
-        ]
-       },
-       {
         "title": "Grill Line",
         "items": [
          "Spicy Chicken Burger & Fries",
@@ -5968,6 +5961,9 @@
          "Balsamic Dressing"
         ]
        }
+      ],
+      "notes": [
+       "Kitchen's Choice"
       ]
      },
      "2027-02-12": {
